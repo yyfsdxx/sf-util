@@ -10,6 +10,10 @@
             <!-- 画面タイトル（左側の橙色バーと大きめフォント） -->
             <h1 class="slds-text-heading_medium title-header">ファイル一括登録</h1>
             <div class="slds-border_bottom title-boder"></div>
+            <!-- 登録の進捗（登録中のみ） -->
+            <template if:true={hasProgressMessage}>
+                <div class="slds-m-top_medium slds-p-left_medium slds-text-title_bold">{progressMessage}</div>
+            </template>
 
             <!-- エラーメッセージ（ファイル単位のエラー） -->
             <template if:true={hasHeaderMessages}>
@@ -165,9 +169,17 @@
                     <div class="slds-modal__content slds-p-around_medium" id="error-modal-content">
                         <!-- 結果 -->
                         <p class="slds-text-color_error slds-text-title_bold">{errorModalMessage}</p>
-                        <p class="slds-m-top_x-small">
-                            ファイルの登録は行われていません。エラーログをダウンロードし、CSV ファイルを修正してから再度登録してください。
-                        </p>
+                        <template if:true={isRegisterErrorLog}>
+                            <p class="slds-m-top_x-small slds-text-title_bold">{registerSummaryMessage}</p>
+                            <p class="slds-m-top_x-small">
+                                エラーのない従事事業は登録されました。エラーログをダウンロードし、登録済みの従事事業を CSV ファイルから削除し、エラーを修正してから再度登録してください。
+                            </p>
+                        </template>
+                        <template if:false={isRegisterErrorLog}>
+                            <p class="slds-m-top_x-small">
+                                ファイルの登録は行われていません。エラーログをダウンロードし、CSV ファイルを修正してから再度登録してください。
+                            </p>
+                        </template>
 
                         <!-- ファイルごとのエラー件数 -->
                         <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-m-top_medium">

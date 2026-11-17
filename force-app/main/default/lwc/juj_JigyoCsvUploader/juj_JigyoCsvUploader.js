@@ -5,12 +5,14 @@
  * 処理の流れ（設計書「31」前提 4）：
  *   登録ボタン → ファイル単位のチェック（No.1～3、画面に表示）→ 確認ダイアログ
  *   → ファイルの読込（No.4・読込不可、画面に表示）→ ファイル内チェック（ログに出力）
- *   → ② 事業単位の整理 → ③④ 整合性チェック（ログに出力）→ 事業単位の登録（後続）
- * ※ 行単位のエラーは当面コンソールログに出力し、画面には SYSTEM-6105 のみ表示する【要確認 F-8】
+ *   → ② 事業単位の整理 → ③④ 整合性チェック（ログに出力）→ ⑤ 事業単位の登録（設計書「32-2」）
+ * ※ 行単位のエラーはコンソールログに出力し、ポップアップ・エラーログ（ダウンロード）で知らせる。画面には SYSTEM-6105（登録時は WLP029-0032）を表示する【要確認 F-8】
  */
 import { LightningElement, track } from 'lwc';
-import getLoginUserInfo from '@salesforce/apex/Juj_JigyoCsvUploaderController.getLoginUserInfo';
-import checkCategory2 from '@salesforce/apex/Juj_JigyoCsvUploaderController.checkCategory2';
+import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import getLoginUserInfo from '@salesforce/apex/Juj_JigyoCsvCheckController.getLoginUserInfo';
+import checkCategory2 from '@salesforce/apex/Juj_JigyoCsvCheckController.checkCategory2';
+import registerJigyo from '@salesforce/apex/Juj_JigyoCsvRegisterController.registerJigyo';
 
 // ============================================================
 // メッセージ
@@ -51,6 +53,10 @@ const TEMPLATES = {
     'WLP029-0028': 'この従事に対する登録はできません。',
     'WLP029-0029': '登録番号と会員区分の組み合わせが正しくありません。',
     'WLP029-0030': '懲戒処分により業務停止中、または業務禁止中の会員です。',
+    // 以下 3 件は登録（「32-2」）で追加。ID・文言は仮【要確認 C-8】
+    'WLP029-0031': '登録できませんでした。（xxxxx）',
+    'WLP029-0032': '登録できなかった従事事業があります。（登録済み xxxxx 件、未登録 yyyyy 件）',
+    'WLP029-0033': '登録しました。（従事事業 xxxxx 件）',
     'SYSTEM-5101': '[xxxxx] を入力してください。',
     'SYSTEM-5102': '[xxxxx] には [yyyyy] のみ入力可能です。zzzzz',
     'SYSTEM-5104': '[xxxxx] の入力範囲が不正です。',
@@ -86,13 +92,18 @@ function getMessage(id, x = '', y = '', z = '') {
 // ============================================================
 /**
  * 従事事業CSV登録 コード変換表
- * CSV の値（現行コード）→ 選択リストの API 参照名。設計書「26」のコード変換表。
+ * CSV の値（現行コード）→ 選択リストの API 参照名。設計書「32-2」6.1。
+ * ・従事事業の選択リストは API 参照名＝コード（toApiValues でコードをそのまま渡す）。表の値は実績等で使う。
  * ・ファイル内チェックのコード値チェック（No.9）は、この表にコードがあるかで判定する。
  * ・登録時の変換も、この表（toApiValue）だけを使う。
  * 【要確認 D-54】保持場所が決まるまでここに直接記載する。
  * 【要確認 D-53】選択リストの API 参照名がコードに変更された場合は、値をコードと同じにする（または toApiValue でコードをそのまま返す）。
  */
 const CODE_TABLE = {
+    // 事業区分（選択リストの API 参照名＝コード。11/09 org で確認。表示ラベルは「00010_もしもし税金相談室」等）
+    jigyoKubun: Object.fromEntries(
+        ['001', '002', '003', '004', '005', '015', '006', '007', '008', '009', '010', '011', '012', '013', '014', '021', '031', '032', '033', '034', '999'].map((c) => [c, c])
+    ),
     // 謝金支払方法
     syakinHoho: { 0: '謝金無', 1: '振込個人', 2: '振込支部', 3: '現金', 4: '為替' },
     // 謝金単位区分（現行コード種別 0115）
@@ -126,16 +137,16 @@ const CODE_TABLE = {
     // 支部ユーザ操作（現行コード種別 0093）
     sibuUserSosa: { 1: '可能', 2: '不可' },
     // 会員区分（現行コード種別 0010）
-    kaiinKubun: { 1: '会員', 2: '非会員' },
+    kaiinKubun: { 1: '会員', 2: '非会員' }, // 新オブジェクトに会員区分はない（11/10 本人）。コード値チェック（No.9）と 会員・相談員マスタ のどちらを参照するかの判定（No.45・46）にのみ使う
     // 従事可能曜日フラグ（API 参照名＝コード）
     yobiFlag: { 0: '0', 1: '1' },
     // 従事経験（API 参照名＝コード）
     keiken: { 1: '1', 2: '2' },
     // スキル（値は同じ）
     skill: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' },
-    // 割当の追加・割当・確定・従事・今回フラグ【要確認 D-21】API 参照名が 0/1 の想定
+    // 割当の追加・割当・確定・従事・今回フラグ（API 参照名＝コード。11/09 org で確認）
     wariFlag: { 0: '0', 1: '1' },
-    // 税理士区分（グローバル値セット「税理士区分」）【要確認 D-22】7・8 は仮の対応
+    // 税理士区分（グローバル値セット「税理士区分」）。7・8 は相談員（非会員）の区分：CSV では使うが、選択リストにないため登録しない（税理士区分は空。応募の会員区分と同じ扱い。11/12 本人。D-59）
     zeirisi: {
         1: '開業税理士（ハ）',
         2: '本店社員（イ）',
@@ -143,8 +154,8 @@ const CODE_TABLE = {
         4: '所属開業（ロ）',
         5: '所属本店（ロ）',
         6: '所属支店（ロ）',
-        7: '親税理士',
-        8: '代表社員'
+        7: null, // 非会員（個人）
+        8: null // 非会員（法人）
     },
     // 謝金振込先種別（現行コード種別 0121。3 は欠番）
     furikomiSyubetu: { 1: '普通', 2: '当座', 4: '貯蓄預金' },
@@ -187,7 +198,7 @@ const TYPE = {
     TIME: 'time', // HHmm
     YEAR: 'year', // 半角数字 4 桁
     CODE: 'code', // コード値
-    NONE: 'none' // 入力不可（No.72 で判定するため単項目チェックは行わない）
+    NONE: 'none' // 入力不可（No.81 で判定するため単項目チェックは行わない）
 };
 
 const col = (name, label, len, type, options = {}) => ({
@@ -211,14 +222,14 @@ const KEY_COLUMNS = [
 const JIGYO = [
     ...KEY_COLUMNS,
     col('jigyoName', '従事事業名', 32, TYPE.TEXT, { req: true }),
-    col('jigyoKubun', '事業区分', 3, TYPE.NUM, { req: true }), // TODO コード値チェック（事業区分の一覧 未入手）
+    col('jigyoKubun', '事業区分', 3, TYPE.CODE, { req: true, code: 'jigyoKubun' }),
     col('sibuCode', '支部コード', 3, TYPE.NUM, { req: true }),
     col('syakinHoho', '謝金支払方法', 1, TYPE.CODE, { req: true, code: 'syakinHoho' }),
-    col('syakinTani', '謝金単位区分', 1, TYPE.CODE, { req: true, code: 'syakinTani' }),
+    col('syakinTani', '謝金単位区分', 1, TYPE.CODE, { code: 'syakinTani' }), // 条件付き必須（No.10。入力規則 8）
     col('syakingaku', '謝金額', 12, TYPE.NUM), // 条件付き必須（No.10）
     col('syakinZei', '謝金額内税・外税', 1, TYPE.CODE, { code: 'zei' }),
     col('kotuhiHoho', '交通費支払方法', 1, TYPE.CODE, { req: true, code: 'kotuhiHoho' }),
-    col('kotuhiKazei', '交通費課税区分', 1, TYPE.CODE, { req: true, code: 'kazei' }),
+    col('kotuhiKazei', '交通費課税区分', 1, TYPE.CODE, { code: 'kazei' }), // 条件付き必須（No.11。入力規則 12）
     col('kotuhigaku', '交通費額', 12, TYPE.NUM), // 条件付き必須（No.11）
     col('kotuhiZei', '交通費額内税・外税', 1, TYPE.CODE, { code: 'zei' }),
     col('tyosyoSyakin', '支払調書区分（謝金）', 2, TYPE.CODE, { code: 'tyosyo', zeroOk: true }), // 条件付き（No.12）
@@ -247,8 +258,9 @@ const MEISAI = [
     ...KEY_COLUMNS,
     col('jisiNengapi', '実施年月日', 8, TYPE.DATE, { req: true }),
     col('bosyuNinzu', '募集人数', 3, TYPE.NUM, { req: true }),
-    col('kaisiJikoku', '開始時間', 4, TYPE.TIME),
+    col('kaisiJikoku', '開始時間', 4, TYPE.TIME), // 省略時は 実施時間帯 から設定（D-55）
     col('syuryoJikoku', '終了時間', 4, TYPE.TIME),
+    col('jisiJikantai', '実施時間帯', 255, TYPE.TEXT), // 「HHmm-HHmm:人数」を「;」区切り（No.35）。省略時は 開始・終了時間、なければ 従事場所マスタ（D-55）
     col('biko', '備考', 50, TYPE.TEXT)
 ];
 
@@ -279,8 +291,9 @@ const OUBO = [
     col('tyosyoRonbun', '主な著書、論文', 100, TYPE.TEXT),
     col('sodanKamoku', '相談科目', 32, TYPE.TEXT),
     col('biko', '備考', 256, TYPE.TEXT),
-    col('tel', '連絡先（TEL）', 14, TYPE.TEXT), // 形式は No.37
-    col('fax', '連絡先（FAX）', 14, TYPE.TEXT), // 形式は No.37
+    col('kotei', '連絡先（固定電話）', 14, TYPE.TEXT), // 形式は No.41。連絡先（TEL）を 固定電話・携帯電話 に分割（11/11 本人。D-9）
+    col('keitai', '連絡先（携帯電話）', 14, TYPE.TEXT), // 形式は No.41
+    col('fax', '連絡先（FAX）', 14, TYPE.TEXT), // 形式は No.41
     col('mail', '連絡先（Mail）', 256, TYPE.TEXT)
 ];
 
@@ -288,7 +301,9 @@ const OUBO = [
 const OUBO_MEISAI = [
     ...KEY_COLUMNS,
     col('torokuNo', '登録番号', 7, TYPE.TEXT, { req: true }),
-    col('jujiKanoBi', '従事可能日', 8, TYPE.DATE, { req: true })
+    col('jujiKanoBi', '従事可能日', 8, TYPE.DATE, { req: true }),
+    col('kaisiJikoku', '開始時間', 4, TYPE.TIME, { req: true }), // 明細の時間帯と一致（No.60。D-55）
+    col('syuryoJikoku', '終了時間', 4, TYPE.TIME, { req: true })
 ];
 
 // 従事事業割当（FLP010、11 列）。フラグは省略時 0
@@ -296,6 +311,8 @@ const WARIATE = [
     ...KEY_COLUMNS,
     col('jujiNengapi', '従事年月日', 8, TYPE.DATE, { req: true }),
     col('torokuNo', '登録番号', 7, TYPE.TEXT, { req: true }),
+    col('kaisiJikoku', '開始時間', 4, TYPE.TIME, { req: true }), // 明細の時間帯と一致（No.69。D-55）
+    col('syuryoJikoku', '終了時間', 4, TYPE.TIME, { req: true }),
     col('tuikaFlag', '追加フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
     col('wariFlag', '割当フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
     col('kakuteiFlag', '確定フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
@@ -309,10 +326,12 @@ const JISSEKI = [
     ...KEY_COLUMNS,
     col('jujiNengapi', '従事年月日', 8, TYPE.DATE, { req: true }),
     col('torokuNo', '登録番号', 7, TYPE.TEXT, { req: true }),
+    col('kaisiJikoku', '開始時間', 4, TYPE.TIME, { req: true }), // 明細の時間帯と一致（No.92。D-55）
+    col('syuryoJikoku', '終了時間', 4, TYPE.TIME, { req: true }),
     col('zeirisiKubun', '税理士区分', 1, TYPE.CODE, { req: true, code: 'zeirisi' }),
-    col('oyaNo', '親税理士番号', 7, TYPE.TEXT), // 条件付き（No.67）
-    col('hojinNo', '法人番号', 6, TYPE.TEXT), // 条件付き（No.67）
-    col('hojinEdaban', '法人枝番', 3, TYPE.TEXT), // 条件付き（No.67）
+    col('oyaNo', '親税理士番号', 7, TYPE.TEXT), // 条件付き（No.75）
+    col('hojinNo', '法人番号', 6, TYPE.TEXT), // 条件付き（No.75）
+    col('hojinEdaban', '法人枝番', 3, TYPE.TEXT), // 条件付き（No.75）
     col('jujiJiseki', '従事事績', 5, TYPE.DECIMAL, { req: true }),
     col('syakingaku', '謝金額', 12, TYPE.SIGNED),
     col('syakinSyohi', '謝金消費税額', 12, TYPE.SIGNED),
@@ -425,10 +444,11 @@ async function readCsv(file) {
 
 const KUBUN = {
     CATEGORY1: 1,
-    CATEGORY2: 2
+    CATEGORY2: 2,
+    REGISTER: 3
 };
 
-// ※ 区分（1：ファイル内チェック、2：整合性チェック。設計書「31」前提 4）は内部の分類のため、画面・ログには表示しない
+// ※ 区分（1：ファイル内チェック、2：整合性チェック、3：登録。設計書「31」前提 4・「32-2」）は内部の分類のため、画面・ログには表示しない
 
 /**
  * エラー 1 件
@@ -504,20 +524,40 @@ function formatFileDateTime(d) {
     return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
 }
 
+/** 事業の表示（エラーログの登録結果） */
+const jigyoLabel = (g) => `従事事業No ${g.jigyoNo}／従事場所No ${g.basyoNo}／実施年度 ${g.nendo}`;
+
+/** 登録結果（エラーログの先頭に出力する。「32-2」） */
+function formatRegisterSummary(summary) {
+    const lines = [`【登録結果】登録済み ${summary.registered.length} 件、未登録 ${summary.failed.length} 件`];
+    lines.push('登録済みの従事事業（再度取り込む場合は、CSV ファイルから削除してください）');
+    summary.registered.forEach((g) => lines.push(`    ${jigyoLabel(g)}`));
+    lines.push('未登録の従事事業');
+    summary.failed.forEach((g) => lines.push(`    ${jigyoLabel(g)}`));
+    return lines.join('\n');
+}
+
 /**
  * エラーログを作る
  * @param {Array} errors エラーがあった区分のエラー（エラーがあればその区分で終了する）
- * @returns {{total, files, fileName, text}}
+ * @param {Date} [now]
+ * @param {{registered: Array, failed: Array}} [summary] 登録結果（登録時のみ。事業の整理結果のリスト）
+ * @returns {{total, files, fileName, text, summary}}
  */
-function createErrorLog(errors, now = new Date()) {
+function createErrorLog(errors, now = new Date(), summary = null) {
     const byFile = new Map();
     errors.forEach((e) => {
         const f = byFile.get(e.fileKey) || { key: e.fileKey, order: e.order, label: e.label, fileName: e.fileName, count: 0 };
         f.count++;
         byFile.set(e.fileKey, f);
     });
-    const lines = [ERROR_LOG.title, `出力日時：${formatDateTime(now)}`, '', formatLog(errors)];
+    const lines = [ERROR_LOG.title, `出力日時：${formatDateTime(now)}`, ''];
+    if (summary) {
+        lines.push(formatRegisterSummary(summary), '');
+    }
+    lines.push(formatLog(errors));
     return {
+        summary,
         total: errors.length,
         files: [...byFile.values()].sort((a, b) => a.order - b.order),
         fileName: `${ERROR_LOG.fileName}${formatFileDateTime(now)}.txt`,
@@ -560,7 +600,7 @@ function downloadText(fileName, text) {
  * ・No.1～4（ファイル単位）は画面（コンポーネント）で判定する。
  */
 
-// ユーザ種別（Juj_JigyoCsvUploaderController.getLoginUserInfo の userType）
+// ユーザ種別（Juj_JigyoCsvCheckController.getLoginUserInfo の userType）
 const USER_TYPE = {
     SUPER: 'SUPER', // スーパーユーザ
     JIMUKYOKU: 'JIMUKYOKU', // 事務局
@@ -568,9 +608,70 @@ const USER_TYPE = {
     SIBU: 'SIBU' // 支部
 };
 
-const HONKAI_SIBU_CODE = '000'; // 本会の支部コード【要確認 D-31】
+const HONKAI_SIBU_CODE = '000'; // 本会の支部コード（取込ユーザの本会が分からない場合のみ使う）【要確認 D-31】
 const CODE_NASI = '0'; // 謝金支払方法「謝金無」・交通費支払方法「交通費無」
 const CODE_FURIKOMI_KOJIN = '1'; // 支払方法「振込個人」
+const CODE_KAZEI_NASI = '0'; // 交通費課税区分「課税無」
+const CODE_RYOHI_KITEI = '5'; // 交通費支払方法「旅費規程」
+
+// ---------- 時間帯（D-55） ----------
+const JIKANTAI_SEPARATOR = ';';
+const JIKANTAI_PATTERN = /^([0-9]{4})-([0-9]{4}):([0-9]{1,3})$/;
+const isTime = (v) => /^([01][0-9]|2[0-3])[0-5][0-9]$/.test(v);
+/** 時間帯のキー（HHmm-HHmm）。Apex の slotKey と同じ */
+const slotKey = (start, end) => `${start}-${end}`;
+
+/**
+ * 実施時間帯 を解析する（No.35）
+ * @returns {{ slots: Array<{start, end, count}>, error: (null|'format'|'range'|'count'|'duplicate') }}
+ */
+function parseJikantai(value) {
+    const slots = [];
+    for (const part of value.split(JIKANTAI_SEPARATOR)) {
+        const m = JIKANTAI_PATTERN.exec(part.trim());
+        if (!m || !isTime(m[1]) || !isTime(m[2])) {
+            return { slots: [], error: 'format' };
+        }
+        if (m[1] >= m[2]) {
+            return { slots: [], error: 'range' };
+        }
+        if (Number(m[3]) < 1) {
+            return { slots: [], error: 'count' };
+        }
+        if (slots.some((x) => x.start === m[1] && x.end === m[2])) {
+            return { slots: [], error: 'duplicate' };
+        }
+        slots.push({ start: m[1], end: m[2], count: Number(m[3]) });
+    }
+    return { slots, error: null };
+}
+
+/**
+ * 明細の行の時間帯（CSV だけで決まる場合）。実施時間帯 → 開始時間・終了時間 の順。
+ * どちらもない場合は null（従事場所マスタの時間を使うため Apex で決める）
+ */
+function meisaiSlots(d) {
+    if (!isEmpty(d.jisiJikantai)) {
+        return parseJikantai(d.jisiJikantai).slots;
+    }
+    if (!isEmpty(d.kaisiJikoku) && !isEmpty(d.syuryoJikoku)) {
+        return [{ start: d.kaisiJikoku, end: d.syuryoJikoku, count: Number(d.bosyuNinzu) }];
+    }
+    return null;
+}
+
+/** Apex に渡す 明細の時間帯（「HHmm-HHmm:人数;…」。従事場所マスタの時間を使う場合は「DEFAULT:募集人数」） */
+function toJikantaiText(d) {
+    const slots = meisaiSlots(d);
+    return slots ? slots.map((x) => `${slotKey(x.start, x.end)}:${x.count}`).join(JIKANTAI_SEPARATOR) : `DEFAULT:${d.bosyuNinzu}`;
+}
+
+/** 相談員番号か（登録番号の 7 桁目が 9。Apex の isSoudaninNo と同じ。D-16） */
+const isSoudaninNo = (no) => typeof no === 'string' && no.length >= 7 && no.charAt(6) === '9';
+/** No.13・80：支払調書区分（交通費）を空とする場合（交通費支払方法＝交通費無 または 交通費課税区分＝課税無。課税区分が空の場合は 課税無 としない） */
+const isKotuhiTyosyoNasi = (d) => d.kotuhiHoho === CODE_NASI || d.kotuhiKazei === CODE_KAZEI_NASI;
+/** No.11・13：交通費額・交通費課税区分・支払調書区分（交通費）を必須としない 交通費支払方法（交通費無・旅費規程。入力規則 11～14） */
+const isKotuhiNinni = (d) => d.kotuhiHoho === CODE_NASI || d.kotuhiHoho === CODE_RYOHI_KITEI;
 const CODE_BOSYU_SURU = '1'; // インターネット募集区分「募集する」
 const CODE_SOSA_KANO = '1'; // 支部ユーザ操作「可能」
 const FLAG_ON = '1';
@@ -637,35 +738,38 @@ const ZEIRISI_GROUPS = {
     1: 'A', // 開業税理士
     7: 'A', // 非会員（個人）
     8: 'A', // 非会員（法人）
-    4: 'B', // 補助開業
+    4: 'B', // 所属開業
     2: 'C', // 本店社員
     3: 'C', // 支店社員
-    5: 'C', // 補助本店
-    6: 'C' // 補助支店
+    5: 'C', // 所属本店
+    6: 'C' // 所属支店
 };
 const NG = 'NG'; // 入力不可
 const REQ = 'REQ'; // 必須
-// No.67 の税理士区分ごとの入力可否【要確認 D-22】
+// No.75 の税理士区分ごとの入力可否【要確認 D-22】
 const ZEIRISI_RULES = {
     A: { oyaNo: NG, hojinNo: NG, hojinEdaban: NG },
     B: { oyaNo: REQ, hojinNo: NG, hojinEdaban: NG },
     C: { oyaNo: NG, hojinNo: REQ, hojinEdaban: REQ }
 };
-// No.69 謝金源泉税額を入力できる税理士区分（開業税理士・補助開業・非会員（個人））【要確認 D-28】
+// No.78 謝金源泉税額を入力できる税理士区分（開業税理士・所属開業・非会員（個人））【要確認 D-28】
 const GENSEN_KUBUN = new Set(['1', '4', '7']);
+// No.76 相談員（非会員）の税理士区分
+const ZEIRISI_HIKAIIN = new Set(['7', '8']);
 const JISSEKI_AMOUNTS = ['syakingaku', 'syakinSyohi', 'syakinGensen', 'kotuhigaku', 'kotuhiSyohi', 'kotuhiGensen'];
 const FURIKOMI_ITEMS = ['ginkoCode', 'sitenCode', 'furikomiSyubetu', 'kozaNo', 'kozaMeigi'];
 const SIHARAI_ITEMS = ['siharaiNengapi', 'siharaiJikoDate', 'siharaiJikoTime', 'siharaiUserId'];
-const TEL_PATTERN = /^[0-9-]+$/;
+// No.41 連絡先（TEL・FAX）の形式（11/11 本人）：「数字 2～5 桁-数字 1～4 桁-数字 4 桁」または「数字 4 桁-数字 3 桁-数字 3 桁」
+const TEL_PATTERN = /^(?:[0-9]{2,5}-[0-9]{1,4}-[0-9]{4}|[0-9]{4}-[0-9]{3}-[0-9]{3})$/;
 
 const ROW_CHECKS = {
     [FILE_KEY.JIGYO]: [
         {
-            no: 10,
+            no: 10, // 謝金無 以外は 謝金額・謝金単位区分 必須（入力規則 7・8）、謝金無 は 謝金額 0・空
             refs: ['syakinHoho', 'syakingaku'],
             run: (d, ctx, L) => {
-                if (d.syakinHoho !== CODE_NASI && isEmpty(d.syakingaku)) {
-                    return [['SYSTEM-5101', L.syakingaku]];
+                if (d.syakinHoho !== CODE_NASI) {
+                    return ['syakingaku', 'syakinTani'].filter((name) => isEmpty(d[name])).map((name) => ['SYSTEM-5101', L[name]]);
                 }
                 if (d.syakinHoho === CODE_NASI && !isZeroOrEmpty(d.syakingaku)) {
                     return [['SYSTEM-5108', L.syakingaku, '0または空']];
@@ -674,11 +778,11 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 11, // 【要確認 D-50】旅費規程
+            no: 11, // 交通費無・旅費規程 以外は 交通費額・交通費課税区分 必須（入力規則 11・12。D-50）、交通費無 は 交通費額 0・空
             refs: ['kotuhiHoho', 'kotuhigaku'],
             run: (d, ctx, L) => {
-                if (d.kotuhiHoho !== CODE_NASI && isEmpty(d.kotuhigaku)) {
-                    return [['SYSTEM-5101', L.kotuhigaku]];
+                if (!isKotuhiNinni(d)) {
+                    return ['kotuhigaku', 'kotuhiKazei'].filter((name) => isEmpty(d[name])).map((name) => ['SYSTEM-5101', L[name]]);
                 }
                 if (d.kotuhiHoho === CODE_NASI && !isZeroOrEmpty(d.kotuhigaku)) {
                     return [['SYSTEM-5108', L.kotuhigaku, '0または空']];
@@ -700,14 +804,17 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 13, // 【要確認 D-33】交通費課税区分を条件に含めるか
-            refs: ['kotuhiHoho', 'tyosyoKotuhi'],
+            no: 13, // 交通費無 または 課税無 は 空、旅費規程 は任意、それ以外は 0・空 以外（入力規則 14。D-33・D-50）
+            refs: ['kotuhiHoho', 'kotuhiKazei', 'tyosyoKotuhi'],
             run: (d, ctx, L) => {
-                if (d.kotuhiHoho !== CODE_NASI && (isEmpty(d.tyosyoKotuhi) || d.tyosyoKotuhi === '0')) {
-                    return [['SYSTEM-5108', L.tyosyoKotuhi, '0以外']];
+                if (isKotuhiTyosyoNasi(d)) {
+                    return isEmpty(d.tyosyoKotuhi) ? [] : [['SYSTEM-5108', L.tyosyoKotuhi, '空']];
                 }
-                if (d.kotuhiHoho === CODE_NASI && !isEmpty(d.tyosyoKotuhi)) {
-                    return [['SYSTEM-5108', L.tyosyoKotuhi, '空']];
+                if (d.kotuhiHoho === CODE_RYOHI_KITEI) {
+                    return []; // 旅費規程 は必須にしない（入力規則 14。D-50）
+                }
+                if (isEmpty(d.tyosyoKotuhi) || d.tyosyoKotuhi === '0') {
+                    return [['SYSTEM-5108', L.tyosyoKotuhi, '0以外']];
                 }
                 return [];
             }
@@ -729,15 +836,13 @@ const ROW_CHECKS = {
                     : []
         },
         {
-            no: 16, // 【要確認 D-34】募集期間の列順
+            no: 16, // 【要確認 D-34】募集期間の列順。From ＞ To は募集区分に関係なく判定（入力規則 2）
             refs: ['netKubun'],
             run: (d, ctx, L, bad) => {
-                if (d.netKubun !== CODE_BOSYU_SURU) {
-                    return [];
-                }
-                const result = ['netTaisyo', 'netKikanFrom', 'netKikanTo']
-                    .filter((name) => isEmpty(d[name]))
-                    .map((name) => ['SYSTEM-5101', L[name]]);
+                const result =
+                    d.netKubun === CODE_BOSYU_SURU
+                        ? ['netTaisyo', 'netKikanFrom', 'netKikanTo'].filter((name) => isEmpty(d[name])).map((name) => ['SYSTEM-5101', L[name]])
+                        : [];
                 const from = d.netKikanFrom;
                 const to = d.netKikanTo;
                 if (!isEmpty(from) && !isEmpty(to) && !bad.has('netKikanFrom') && !bad.has('netKikanTo') && from > to) {
@@ -755,12 +860,12 @@ const ROW_CHECKS = {
             no: 18, // 【要確認 D-31】
             refs: ['sibuCode', 'sibuUserSosa'],
             run: (d, ctx) =>
-                ctx.isJimukyoku && d.sibuCode === HONKAI_SIBU_CODE && d.sibuUserSosa === CODE_SOSA_KANO
+                ctx.isJimukyoku && d.sibuCode === ctx.honkaiSibuCode && d.sibuUserSosa === CODE_SOSA_KANO
                     ? [['WLP029-0010']]
                     : []
         },
         {
-            no: 20, // 【要確認 C-5・D-46】
+            no: 20, // 【要確認 D-46】
             refs: ['sibuCode'],
             run: (d, ctx) => (ctx.isSibuUser && d.sibuCode !== ctx.sibuCode ? [['WLP029-0025']] : [])
         }
@@ -772,12 +877,71 @@ const ROW_CHECKS = {
             run: (d, ctx, L) => (Number(d.bosyuNinzu) <= 0 ? [['WLP029-0016', L.bosyuNinzu, '1']] : [])
         },
         {
-            no: 32,
+            no: 32, // 開始時間・終了時間 は両方入力するか両方省略する。開始 ＜ 終了（時間帯になるため。D-55）
             refs: ['kaisiJikoku', 'syuryoJikoku'],
-            run: (d) =>
-                !isEmpty(d.kaisiJikoku) && !isEmpty(d.syuryoJikoku) && d.kaisiJikoku > d.syuryoJikoku
-                    ? [['SYSTEM-5104', '時間']]
-                    : []
+            run: (d, ctx, L) => {
+                if (isEmpty(d.kaisiJikoku) !== isEmpty(d.syuryoJikoku)) {
+                    return [['SYSTEM-5101', isEmpty(d.kaisiJikoku) ? L.kaisiJikoku : L.syuryoJikoku]];
+                }
+                return !isEmpty(d.kaisiJikoku) && d.kaisiJikoku >= d.syuryoJikoku ? [['SYSTEM-5104', '時間']] : [];
+            }
+        },
+        {
+            no: 35, // 実施時間帯 の形式（D-55）
+            refs: ['jisiJikantai'],
+            run: (d, ctx, L) => {
+                if (isEmpty(d.jisiJikantai)) {
+                    return [];
+                }
+                const { error } = parseJikantai(d.jisiJikantai);
+                if (error === 'format') {
+                    return [['SYSTEM-5102', L.jisiJikantai, '「開始時刻(HHmm)-終了時刻(HHmm):募集人数」の「;」区切り']];
+                }
+                if (error === 'range') {
+                    return [['SYSTEM-5104', L.jisiJikantai]];
+                }
+                if (error === 'count') {
+                    return [['WLP029-0016', '実施時間帯の募集人数', '1']];
+                }
+                return error === 'duplicate' ? [['SYSTEM-5106', L.jisiJikantai]] : [];
+            }
+        },
+        {
+            no: 36, // 募集人数＝実施時間帯の人数の合計（D-55）
+            refs: ['bosyuNinzu', 'jisiJikantai'],
+            run: (d, ctx, L) => {
+                if (isEmpty(d.jisiJikantai)) {
+                    return [];
+                }
+                const { slots, error } = parseJikantai(d.jisiJikantai);
+                const total = slots.reduce((sum, x) => sum + x.count, 0);
+                return !error && total !== Number(d.bosyuNinzu)
+                    ? [['SYSTEM-5108', L.bosyuNinzu, `${total}（実施時間帯の募集人数の合計）`]]
+                    : [];
+            }
+        },
+        {
+            no: 37, // 開始時間・終了時間 と 実施時間帯 の両方を入力した場合は 最も早い開始・最も遅い終了 と一致（D-55）
+            refs: ['kaisiJikoku', 'syuryoJikoku', 'jisiJikantai'],
+            run: (d, ctx, L) => {
+                if (isEmpty(d.jisiJikantai) || isEmpty(d.kaisiJikoku) || isEmpty(d.syuryoJikoku)) {
+                    return [];
+                }
+                const { slots, error } = parseJikantai(d.jisiJikantai);
+                if (error) {
+                    return [];
+                }
+                const first = slots.map((x) => x.start).sort()[0];
+                const last = slots.map((x) => x.end).sort().pop();
+                const result = [];
+                if (d.kaisiJikoku !== first) {
+                    result.push(['SYSTEM-5108', L.kaisiJikoku, `${first}（実施時間帯の最も早い開始時刻）`]);
+                }
+                if (d.syuryoJikoku !== last) {
+                    result.push(['SYSTEM-5108', L.syuryoJikoku, `${last}（実施時間帯の最も遅い終了時刻）`]);
+                }
+                return result;
+            }
         },
         {
             no: 33,
@@ -787,26 +951,51 @@ const ROW_CHECKS = {
     ],
     [FILE_KEY.OUBO]: [
         {
-            no: 37,
-            refs: ['tel'],
-            run: (d, ctx, L) => (!isEmpty(d.tel) && !TEL_PATTERN.test(d.tel) ? [['SYSTEM-5102', L.tel, '電話番号']] : [])
+            no: 44, // 受付番号は 1 以上（11/11。D-58）
+            refs: ['uketukeNo'],
+            run: (d, ctx, L) => (Number(d.uketukeNo) < 1 ? [['WLP029-0016', L.uketukeNo, '1']] : [])
         },
         {
-            no: 37,
+            no: 51, // 入力した場合は 1 以上（応募時必須入力項目フラグに関係なく。応募側 JUJ080 と同じ。11/11）。必須で未入力は Apex
+            refs: ['kiboNisu'],
+            run: (d, ctx, L) => (!isEmpty(d.kiboNisu) && Number(d.kiboNisu) < 1 ? [['WLP029-0016', L.kiboNisu, '1']] : [])
+        },
+        {
+            no: 41,
+            refs: ['kotei'],
+            run: (d, ctx, L) => (!isEmpty(d.kotei) && !TEL_PATTERN.test(d.kotei) ? [['SYSTEM-5102', L.kotei, '電話番号']] : [])
+        },
+        {
+            no: 41,
+            refs: ['keitai'],
+            run: (d, ctx, L) => (!isEmpty(d.keitai) && !TEL_PATTERN.test(d.keitai) ? [['SYSTEM-5102', L.keitai, '電話番号']] : [])
+        },
+        {
+            no: 41,
             refs: ['fax'],
             run: (d, ctx, L) => (!isEmpty(d.fax) && !TEL_PATTERN.test(d.fax) ? [['SYSTEM-5102', L.fax, 'FAX番号']] : [])
         }
     ],
     [FILE_KEY.OUBO_MEISAI]: [
         {
-            no: 48,
+            no: 56, // 開始時間 ＜ 終了時間（D-55）
+            refs: ['kaisiJikoku', 'syuryoJikoku'],
+            run: (d) => (d.kaisiJikoku >= d.syuryoJikoku ? [['SYSTEM-5104', '時間']] : [])
+        },
+        {
+            no: 55,
             refs: ['nendo', 'jujiKanoBi'],
             run: (d, ctx, L) => (inNendo(d.nendo, d.jujiKanoBi) ? [] : [['SYSTEM-5104', L.jujiKanoBi]])
         }
     ],
     [FILE_KEY.WARIATE]: [
         {
-            no: 55,
+            no: 56, // 開始時間 ＜ 終了時間（D-55）
+            refs: ['kaisiJikoku', 'syuryoJikoku'],
+            run: (d) => (d.kaisiJikoku >= d.syuryoJikoku ? [['SYSTEM-5104', '時間']] : [])
+        },
+        {
+            no: 63,
             refs: ['wariFlag', 'kakuteiFlag'],
             run: (d, ctx, L) =>
                 (d.wariFlag || FLAG_OFF) === (d.kakuteiFlag || FLAG_OFF)
@@ -814,14 +1003,19 @@ const ROW_CHECKS = {
                     : []
         },
         {
-            no: 56,
+            no: 64,
             refs: ['nendo', 'jujiNengapi'],
             run: (d, ctx, L) => (inNendo(d.nendo, d.jujiNengapi) ? [] : [['SYSTEM-5104', L.jujiNengapi]])
         }
     ],
     [FILE_KEY.JISSEKI]: [
         {
-            no: 67, // 【要確認 D-22】
+            no: 56, // 開始時間 ＜ 終了時間（D-55）
+            refs: ['kaisiJikoku', 'syuryoJikoku'],
+            run: (d) => (d.kaisiJikoku >= d.syuryoJikoku ? [['SYSTEM-5104', '時間']] : [])
+        },
+        {
+            no: 75, // 7・8 は相談員（D-59）
             refs: ['zeirisiKubun'],
             run: (d, ctx, L, bad) => {
                 const rules = ZEIRISI_RULES[ZEIRISI_GROUPS[d.zeirisiKubun]];
@@ -840,7 +1034,7 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 68,
+            no: 77,
             refs: [],
             run: (d, ctx, L, bad) =>
                 JISSEKI_AMOUNTS.filter((name) => !bad.has(name) && toNumber(d[name]) < 0).map((name) => [
@@ -850,7 +1044,7 @@ const ROW_CHECKS = {
                 ])
         },
         {
-            no: 69, // 【要確認 D-28】
+            no: 78, // 【要確認 D-28】
             refs: ['zeirisiKubun', 'syakinGensen'],
             run: (d, ctx, L) =>
                 !GENSEN_KUBUN.has(d.zeirisiKubun) && !isZeroOrEmpty(d.syakinGensen)
@@ -858,7 +1052,7 @@ const ROW_CHECKS = {
                     : []
         },
         {
-            no: 70,
+            no: 79,
             refs: ['syakinHoho', 'kotuhiHoho'],
             run: (d, ctx, L) => {
                 if (d.syakinHoho !== CODE_FURIKOMI_KOJIN && d.kotuhiHoho !== CODE_FURIKOMI_KOJIN) {
@@ -868,18 +1062,18 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 71, // 【要確認 D-33】
-            refs: ['kotuhiHoho', 'tyosyoKotuhi'],
+            no: 80, // 交通費無 または 課税無 は 空（現行 FLP011 No.29。D-33）
+            refs: ['kotuhiHoho', 'kotuhiKazei', 'tyosyoKotuhi'],
             run: (d, ctx, L) =>
-                d.kotuhiHoho === CODE_NASI && !isEmpty(d.tyosyoKotuhi) ? [['SYSTEM-5108', L.tyosyoKotuhi, '空']] : []
+                isKotuhiTyosyoNasi(d) && !isEmpty(d.tyosyoKotuhi) ? [['SYSTEM-5108', L.tyosyoKotuhi, '空']] : []
         },
         {
-            no: 72, // 【要確認 D-38】
+            no: 81, // 【要確認 D-38】
             refs: [],
             run: (d, ctx, L) => SIHARAI_ITEMS.filter((name) => !isEmpty(d[name])).map((name) => ['WLP029-0020', L[name]])
         },
         {
-            no: 73,
+            no: 82,
             refs: ['furikomigaku'],
             run: (d, ctx, L, bad) => {
                 let amount;
@@ -902,7 +1096,23 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 74,
+            no: 76, // 税理士区分 と 登録番号 の組み合わせ：1～6 は会員、7・8 は相談員（登録番号の 7 桁目が 9）（11/12。D-59）
+            refs: ['zeirisiKubun', 'torokuNo'],
+            run: (d, ctx, L) => {
+                const soudanin = isSoudaninNo(d.torokuNo);
+                if (soudanin === ZEIRISI_HIKAIIN.has(d.zeirisiKubun)) {
+                    return [];
+                }
+                return [['SYSTEM-5108', L.zeirisiKubun, soudanin ? '7 または 8（相談員）' : '1～6（会員）']];
+            }
+        },
+        {
+            no: 85, // 従事事績は 0 より大きい（11/11。D-57）
+            refs: ['jujiJiseki'],
+            run: (d, ctx, L) => (Number(d.jujiJiseki) <= 0 ? [['WLP029-0016', L.jujiJiseki, '0.01']] : [])
+        },
+        {
+            no: 83,
             refs: ['nendo', 'jujiNengapi'],
             run: (d, ctx, L) => (inNendo(d.nendo, d.jujiNengapi) ? [] : [['SYSTEM-5104', L.jujiNengapi]])
         }
@@ -914,39 +1124,46 @@ const KEY_NAMES = ['jigyoNo', 'basyoNo', 'nendo'];
 const DUPLICATE_CHECKS = {
     [FILE_KEY.JIGYO]: { no: 19, keys: KEY_NAMES, id: 'WLP029-0003' },
     [FILE_KEY.MEISAI]: { no: 34, keys: [...KEY_NAMES, 'jisiNengapi'], id: 'WLP029-0004', x: '実施年月日' },
-    [FILE_KEY.OUBO]: { no: 38, keys: [...KEY_NAMES, 'torokuNo'], id: 'WLP029-0004', x: '登録番号' },
+    [FILE_KEY.OUBO]: [
+        { no: 42, keys: [...KEY_NAMES, 'torokuNo'], id: 'WLP029-0004', x: '登録番号' },
+        { no: 43, keys: [...KEY_NAMES, 'uketukeNo'], id: 'WLP029-0004', x: '受付番号' } // 受付番号は同じ事業で重複不可（11/11。D-58）
+    ],
     [FILE_KEY.OUBO_MEISAI]: {
-        no: 49,
-        keys: [...KEY_NAMES, 'torokuNo', 'jujiKanoBi'],
+        no: 57,
+        keys: [...KEY_NAMES, 'torokuNo', 'jujiKanoBi', 'kaisiJikoku', 'syuryoJikoku'], // 時間帯ごと（D-55）
         id: 'WLP029-0005',
         x: '登録番号',
-        y: '従事可能日'
+        y: '従事可能日・時間帯'
     },
     [FILE_KEY.WARIATE]: {
-        no: 57,
-        keys: [...KEY_NAMES, 'jujiNengapi', 'torokuNo'],
+        no: 65,
+        keys: [...KEY_NAMES, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku'], // 時間帯ごと（D-55）
         id: 'WLP029-0005',
-        x: '従事年月日',
+        x: '従事年月日・時間帯',
         y: '登録番号'
     },
     [FILE_KEY.JISSEKI]: {
-        no: 75,
-        keys: [...KEY_NAMES, 'jujiNengapi', 'torokuNo'],
+        no: 84,
+        keys: [...KEY_NAMES, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku'], // 時間帯ごと（D-55）
         id: 'WLP029-0005',
-        x: '従事年月日',
+        x: '従事年月日・時間帯',
         y: '登録番号'
     }
 };
 
 /** 重複する行はすべてエラーとする。キー項目が単項目でエラーの行は対象外 */
 function checkDuplicates(file, rows, errors) {
-    const check = DUPLICATE_CHECKS[file.fileKey];
+    [].concat(DUPLICATE_CHECKS[file.fileKey]).forEach((check) => checkDuplicate(file, rows, errors, check));
+}
+
+function checkDuplicate(file, rows, errors, check) {
     const groups = new Map();
     rows.forEach((row) => {
         if (check.keys.some((name) => row.bad.has(name))) {
             return;
         }
-        const key = JSON.stringify(check.keys.map((name) => row.data[name]));
+        // 受付番号は数値として比較する（01 と 1 は同じ）
+        const key = JSON.stringify(check.keys.map((name) => (name === 'uketukeNo' ? String(Number(row.data[name])) : row.data[name])));
         if (!groups.has(key)) {
             groups.set(key, []);
         }
@@ -965,7 +1182,7 @@ function checkDuplicates(file, rows, errors) {
 /**
  * ファイル内チェック
  * @param {Array} files 読み込んだファイル [{ fileKey, label, fileName, order, rows: [{ lineNo, values }] }]
- * @param {{userType: string, sibuCode: string}} user 取込ユーザ
+ * @param {{userType: string, sibuCode: string, honkaiSibuCode: string}} user 取込ユーザ（honkaiSibuCode：取込ユーザの会の本会の支部コード）
  * @returns {{errors: Array, parsedFiles: Array}}
  *   parsedFiles：ファイルごとの行（項目名をキーにした値）。整合性チェック・事業単位の整理で使用する
  */
@@ -973,7 +1190,8 @@ function checkCategory1(files, user) {
     const ctx = {
         isJimukyoku: user.userType === USER_TYPE.SUPER || user.userType === USER_TYPE.JIMUKYOKU,
         isSibuUser: user.userType === USER_TYPE.SIBUREN || user.userType === USER_TYPE.SIBU,
-        sibuCode: user.sibuCode
+        sibuCode: user.sibuCode,
+        honkaiSibuCode: user.honkaiSibuCode || HONKAI_SIBU_CODE // No.18
     };
     const errors = [];
     const parsedFiles = [];
@@ -1093,51 +1311,154 @@ function outputGroupLog(groups) {
 // 整合性チェック
 // ============================================================
 /**
- * ③ 取込データ（LWC）と ④ 既存データ（Apex）で判定する（設計書「31」区分 2）。ファイル内チェックのエラーが 0 件の場合のみ行う。
- * ・③ LWC：取込データだけで判定できるもの。実装方式「LWC＋Apex」のチェックは、取込データで判定できない分の情報
- *   （有無・件数）を csvResult として Apex に渡す（「24」0-1）。
- * ・④ Apex：事業を CATEGORY2_BATCH_SIZE 件ずつに分け、順番に呼び出す（読み取りのみ）。
+ * 他のファイルの行・既存データとの関連を判定する（設計書「31」区分 2）。ファイル内チェックのエラーが 0 件の場合のみ行う。
+ * LWC と Apex の 2 つで行い、並行して実行する（runCategory2）。
+ * ・LWC：取込データの行どうしの関連（ファイル・行・事業をまたぐ検索）。他の事業の取込データとの重複はここでエラーにする。
+ *   同じ事業の行の関連（応募・明細・実績の有無、募集人数、割当の件数）も LWC で求め、既存データと合わせて判定するため Apex に渡す。
+ * ・Apex：既存データ（DB）との関連。同じ事業の行の関連は LWC が求めた値（行・事業に付けて渡す。toCategory2Jigyo）を使い、
+ *   Apex の中では行どうしを検索しない。行を CATEGORY2_BATCH_ROWS 行ずつ順番に呼び出す（読み取りのみ。事業の途中で分かれる場合がある）。
  * ・Apex のエラーは { fileKey, lineNo, checkNo, messageId, x, y, z } で受け取り、文言はこのファイルのメッセージで作る。
  */
-const CATEGORY2_BATCH_SIZE = 50; // 1 回の Apex 呼出しの事業数【要確認 F-7】
+const CATEGORY2_BATCH_ROWS = 2000; // 1 回の Apex 呼出しの行数（6 ファイルの合計）【要確認 F-7】
+
+// 取込データの従事事業の応募時入力項目フラグ（Apex No.49～54）
+const OUBO_FLAG_ITEMS = ['hisuYobi', 'hisuKanoHi', 'hisuKiboNisu', 'hisuSkill', 'niniSkill', 'niniSkillToki', 'niniTyosyo', 'niniSodan'];
 
 /**
- * ③ 取込データでの判定【未実装】
- * @returns {{errors: Array, csvResults: object}} csvResults：事業キー → Apex に渡す取込データの判定結果
+ * 他の事業の取込データとの重複（No.70・71・93・94 の取込データの部分。WLP029-0022）
+ * Apex は事業を分けて呼び出すため、事業をまたぐ取込データの判定は LWC で行う。
+ * 同じ事業の取込データ・既存データの判定は Apex（Juj_JigyoCsvCheckController）で行う。日単位で判定する【要確認 D-45】
  */
+const CROSS_JIGYO_CHECKS = [
+    { fileKey: FILE_KEY.WARIATE, checkNo: 70, target: FILE_KEY.WARIATE, x: '同じ従事年月日の他事業の従事事業割当' },
+    { fileKey: FILE_KEY.WARIATE, checkNo: 71, target: FILE_KEY.JISSEKI, x: '同じ従事年月日の他事業の従事事業実績' },
+    { fileKey: FILE_KEY.JISSEKI, checkNo: 93, target: FILE_KEY.JISSEKI, x: '同じ従事年月日の他事業の従事事業実績' },
+    { fileKey: FILE_KEY.JISSEKI, checkNo: 94, target: FILE_KEY.WARIATE, x: '同じ従事年月日の他事業の従事事業割当' }
+];
+
 function checkCategory2Lwc(groups) {
-    const errors = [];
-    const csvResults = {};
+    // 従事年月日＋登録番号 → 取込データがある事業キー（割当・実績ごと）
+    const personDateKey = (data) => `${data.jujiNengapi}|${data.torokuNo}`;
+    const index = { [FILE_KEY.WARIATE]: new Map(), [FILE_KEY.JISSEKI]: new Map() };
     groups.forEach((g) => {
-        // TODO No.27・29・36・42～47・51・52・61～65・81～83 の取込データの部分
-        csvResults[g.key] = {};
+        Object.keys(index).forEach((fileKey) => {
+            g.files[fileKey].forEach((r) => {
+                const k = personDateKey(r.data);
+                if (!index[fileKey].has(k)) {
+                    index[fileKey].set(k, new Set());
+                }
+                index[fileKey].get(k).add(g.key);
+            });
+        });
     });
-    return { errors, csvResults };
+
+    const errors = [];
+    groups.forEach((g) => {
+        CROSS_JIGYO_CHECKS.forEach((check) => {
+            g.files[check.fileKey].forEach((r) => {
+                const keys = index[check.target].get(personDateKey(r.data));
+                if (keys && [...keys].some((key) => key !== g.key)) {
+                    errors.push(createError(KUBUN.CATEGORY2, r.file, r.lineNo, check.checkNo, 'WLP029-0022', check.x));
+                }
+            });
+        });
+    });
+    return errors;
 }
 
-/** Apex に渡すリクエスト（JSON 文字列）を CATEGORY2_BATCH_SIZE 事業ずつ作る */
-function toCategory2Requests(groups, csvResults) {
-    const jigyoList = groups.map((g) => ({
+/**
+ * 1 事業分の Apex に渡す形を作る
+ * Apex は事業の一部の行だけを受け取る場合があるため、同じ事業の取込データとの関連は事業の全行からここで求める
+ * @returns {{ header: object, rows: Array }} header：事業キーと事業単位の値、rows：行（csv～ に関連の判定結果）
+ */
+function toCategory2Jigyo(g) {
+    const F = FILE_KEY;
+    const ownSlot = (d) => slotKey(d.kaisiJikoku, d.syuryoJikoku);
+    const personDateSlot = (d, date) => `${d.torokuNo}|${date}|${ownSlot(d)}`;
+    const meisaiJikantai = new Map(g.files[F.MEISAI].map((r) => [r.data.jisiNengapi, toJikantaiText(r.data)])); // 実施年月日 → 時間帯（D-55）
+    const flaggedCount = new Map(); // 従事年月日 → 時間帯 → 割当フラグ＝1 または 確定フラグ＝1 の割当の件数（D-44：時間帯単位）
+    g.files[F.WARIATE].forEach(({ data }) => {
+        if (data.wariFlag === FLAG_ON || data.kakuteiFlag === FLAG_ON) {
+            const bySlot = flaggedCount.get(data.jujiNengapi) || new Map();
+            bySlot.set(ownSlot(data), (bySlot.get(ownSlot(data)) || 0) + 1);
+            flaggedCount.set(data.jujiNengapi, bySlot);
+        }
+    });
+    const flaggedText = (date) => [...(flaggedCount.get(date) || new Map())].map(([k, n]) => `${k}:${n}`).join(JIKANTAI_SEPARATOR);
+    const ouboNos = new Set(g.files[F.OUBO].map((r) => r.data.torokuNo));
+    const ouboMeisaiNos = new Set(g.files[F.OUBO_MEISAI].map((r) => r.data.torokuNo));
+    const jissekiKeys = new Set(g.files[F.JISSEKI].map((r) => personDateSlot(r.data, r.data.jujiNengapi)));
+
+    // ファイルごとの 行の関連（Apex RowData の csv～）
+    const relationOf = {
+        [F.JIGYO]: () => ({}),
+        [F.MEISAI]: (d) => ({ csvFlaggedBySlot: flaggedText(d.jisiNengapi) }), // No.39
+        [F.OUBO]: (d) => ({ csvHasOuboMeisai: ouboMeisaiNos.has(d.torokuNo) }), // No.50
+        [F.OUBO_MEISAI]: (d) => ({
+            csvHasOubo: ouboNos.has(d.torokuNo), // No.59
+            csvHasMeisai: meisaiJikantai.has(d.jujiKanoBi), // No.60
+            csvMeisaiJikantai: meisaiJikantai.get(d.jujiKanoBi) ?? null // No.60（時間帯）
+        }),
+        [F.WARIATE]: (d) => ({
+            csvHasMeisai: meisaiJikantai.has(d.jujiNengapi), // No.69
+            csvMeisaiJikantai: meisaiJikantai.get(d.jujiNengapi) ?? null, // No.69・72
+            csvFlaggedCount: flaggedCount.get(d.jujiNengapi)?.get(ownSlot(d)) || 0, // No.72（同じ時間帯）
+            csvHasJisseki: jissekiKeys.has(personDateSlot(d, d.jujiNengapi)) // No.73（同じ時間帯）
+        }),
+        [F.JISSEKI]: (d) => ({
+            csvHasMeisai: meisaiJikantai.has(d.jujiNengapi), // No.92
+            csvMeisaiJikantai: meisaiJikantai.get(d.jujiNengapi) ?? null // No.92（時間帯）
+        })
+    };
+
+    const csvJigyo = g.files[F.JIGYO][0]; // キー重複はファイル内チェック済みのため 1 行
+    const header = {
         key: g.key,
         jigyoNo: g.jigyoNo,
         basyoNo: g.basyoNo,
         nendo: g.nendo,
-        rows: Object.values(FILE_KEY).flatMap((fileKey) =>
-            g.files[fileKey].map((r) => ({ fileKey, lineNo: r.lineNo, data: r.data }))
-        ),
-        csvResult: csvResults[g.key]
-    }));
+        hasCsvJigyo: Boolean(csvJigyo), // No.29
+        hasCsvMeisai: g.files[F.MEISAI].length > 0, // No.69・92
+        csvJigyoFlags: csvJigyo ? Object.fromEntries(OUBO_FLAG_ITEMS.map((n) => [n, csvJigyo.data[n] ?? ''])) : null // No.49～54
+    };
+    const rows = FILE_KEYS.flatMap((fileKey) =>
+        g.files[fileKey].map((r) => ({ fileKey, lineNo: r.lineNo, data: r.data, ...relationOf[fileKey](r.data) }))
+    );
+    return { header, rows };
+}
+
+/** Apex に渡すリクエスト（JSON 文字列）を CATEGORY2_BATCH_ROWS 行ずつ作る。行が多い事業は複数のリクエストに分ける */
+function toCategory2Requests(groups, batchRows = CATEGORY2_BATCH_ROWS) {
     const requests = [];
-    for (let i = 0; i < jigyoList.length; i += CATEGORY2_BATCH_SIZE) {
-        requests.push(JSON.stringify({ jigyoList: jigyoList.slice(i, i + CATEGORY2_BATCH_SIZE) }));
-    }
+    let jigyoList = [];
+    let count = 0;
+    const flush = () => {
+        if (jigyoList.length > 0) {
+            requests.push(JSON.stringify({ jigyoList }));
+            jigyoList = [];
+            count = 0;
+        }
+    };
+    groups.forEach((g) => {
+        const { header, rows } = toCategory2Jigyo(g);
+        for (let i = 0; i < rows.length; ) {
+            const take = Math.min(batchRows - count, rows.length - i);
+            jigyoList.push({ ...header, rows: rows.slice(i, i + take) });
+            count += take;
+            i += take;
+            if (count >= batchRows) {
+                flush();
+            }
+        }
+    });
+    flush();
     return requests;
 }
 
 /** Apex のエラーを共通の形にする（null の置換値は空にする） */
-function fromApexError(e, filesByKey) {
+function fromApexError(e, filesByKey, kubun = KUBUN.CATEGORY2) {
     return createError(
-        KUBUN.CATEGORY2,
+        kubun,
         filesByKey[e.fileKey],
         e.lineNo,
         e.checkNo,
@@ -1146,6 +1467,58 @@ function fromApexError(e, filesByKey) {
         e.y ?? '',
         e.z ?? ''
     );
+}
+
+// ============================================================
+// 登録
+// ============================================================
+/**
+ * 事業単位の登録（設計書「32-2」）。チェック（区分 1・2）でエラーが 0 件の場合のみ行う。
+ * ・事業を REGISTER_JIGYO_PER_CALL 件ずつ Apex（registerJigyo）に渡し、順番に呼び出す。Apex は事業ごとに Savepoint を設定し、
+ *   エラーの事業だけ取り消す（1 事業＝1 トランザクション相当。一部の事業の失敗を許容する。F-2）。
+ * ・登録のエラーはチェックのエラーと同じ形で集め、登録結果（登録済み・未登録の事業）と合わせてエラーログに出力する（F-3）。
+ * ・失敗した事業の再取込：登録済みの事業を CSV から削除して取り込み直す（11/12 本人）。
+ */
+const REGISTER_JIGYO_PER_CALL = 1; // 1 回の Apex 呼出しで登録する事業数（暫定 1。1 事業の件数が少なければまとめてよい。F-2）【要確認 A-1・F-7】
+
+/** 選択リストの値がコードのファイル（従事事業：選択リストの API 参照名をコードに変更済み。11/16 本人。D-53） */
+const API_IS_CODE_FILES = new Set([FILE_KEY.JIGYO]);
+
+/**
+ * 登録時の コード項目 → 選択リストの値（値がない・登録しない値（支払調書区分 0、税理士区分 7・8 等）は含めない）
+ * ・API_IS_CODE_FILES のファイル：コードをそのまま渡す。
+ * ・それ以外：コード変換表（CODE_TABLE）の値を渡す。
+ */
+function toApiValues(fileKey, data) {
+    const api = {};
+    const isCode = API_IS_CODE_FILES.has(fileKey);
+    LAYOUTS[fileKey].forEach((column) => {
+        if (column.type !== TYPE.CODE) {
+            return;
+        }
+        const code = data[column.name];
+        const value = toApiValue(column.code, code);
+        if (value !== null && value !== undefined) {
+            api[column.name] = isCode ? String(code) : String(value);
+        }
+    });
+    return api;
+}
+
+/** 1 事業分の登録の形（整合性チェックと同じ形＋行の api。事業の全行） */
+function toRegisterJigyo(g) {
+    const { header, rows } = toCategory2Jigyo(g);
+    return { ...header, rows: rows.map((r) => ({ ...r, api: toApiValues(r.fileKey, r.data) })) };
+}
+
+/** 事業の最初の行（ファイルの順・行番号の順。Apex の呼出しが失敗した場合のエラーの行） */
+function firstRowOf(g) {
+    for (const fileKey of FILE_KEYS) {
+        if (g.files[fileKey].length > 0) {
+            return g.files[fileKey].reduce((a, b) => (b.lineNo < a.lineNo ? b : a));
+        }
+    }
+    return null;
 }
 
 // ============================================================
@@ -1162,12 +1535,14 @@ export default class JujJigyoCsvUploader extends LightningElement {
     isLoading = false;
     // 画面上部のエラーメッセージ（ファイル単位のエラー）
     headerMessages = [];
-    // 取込ユーザ（ユーザ種別・支部コード）【要確認 C-5】
+    // 取込ユーザ（ユーザ種別・支部コード）。共通部品 Juj_CommonController.getLoginUserInfo から取得（コントローラで変換）
     loginUser;
     // 選択したファイル（行の id → File）
     selectedFiles = {};
     // 行単位のエラー（ポップアップ・ダウンロード用。createErrorLog の戻り値）
     errorLog = null;
+    // 登録の進捗（登録中のみ）
+    progressMessage = '';
     isErrorModalOpen = false;
 
     @track rows = [
@@ -1368,15 +1743,79 @@ export default class JujJigyoCsvUploader extends LightningElement {
             return;
         }
 
-        // TODO 事業単位の登録
+        // ⑤ 事業単位の登録
+        await this.runRegister(groups, parsedFiles);
     }
 
+    /**
+     * 事業単位の登録（「32-2」）。事業を REGISTER_JIGYO_PER_CALL 件ずつ順番に Apex に渡す（並列にしない。F-7）
+     * ・すべて登録済み：完了メッセージを表示し、画面を初期表示の状態に戻す
+     * ・未登録の事業あり：WLP029-0032 を表示し、エラーログ（登録結果＋エラー）をポップアップで知らせる
+     */
+    async runRegister(groups, parsedFiles) {
+        const filesByKey = Object.fromEntries(parsedFiles.map((f) => [f.fileKey, f]));
+        const groupByKey = new Map(groups.map((g) => [g.key, g]));
+        const registered = [];
+        const failed = [];
+        const errors = [];
+        try {
+            for (let i = 0; i < groups.length; i += REGISTER_JIGYO_PER_CALL) {
+                const chunk = groups.slice(i, i + REGISTER_JIGYO_PER_CALL);
+                this.progressMessage = `登録中です（${i} / ${groups.length} 件）`;
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    const result = await registerJigyo({ requestJson: JSON.stringify({ jigyoList: chunk.map(toRegisterJigyo) }) });
+                    (result.results || []).forEach((r) => {
+                        const g = groupByKey.get(r.key);
+                        if (r.registered) {
+                            registered.push(g);
+                        } else {
+                            failed.push(g);
+                            errors.push(...(r.errors || []).map((e) => fromApexError(e, filesByKey, KUBUN.REGISTER)));
+                        }
+                    });
+                } catch (e) {
+                    // 呼出し自体のエラー（ガバナ制限 等）：この呼出しの事業はすべて未登録（Apex のトランザクションごと取り消される）
+                    const message = e?.body?.message || e?.message || UNEXPECTED_ERROR;
+                    chunk.forEach((g) => {
+                        failed.push(g);
+                        const first = firstRowOf(g);
+                        errors.push(createError(KUBUN.REGISTER, first.file, first.lineNo, null, 'WLP029-0031', message));
+                    });
+                }
+            }
+        } finally {
+            this.progressMessage = '';
+        }
+
+        outputLog(KUBUN.REGISTER, errors);
+        if (failed.length === 0) {
+            this.dispatchEvent(
+                new ShowToastEvent({ title: getMessage('WLP029-0033', String(registered.length)), variant: 'success' })
+            );
+            this.handleClear();
+            return;
+        }
+        this.showHeaderMessages([getMessage('WLP029-0032', String(registered.length), String(failed.length))]);
+        this.showErrorLog(errors, { registered, failed });
+    }
+
+    /**
+     * 整合性チェック：LWC（取込データの行どうしの関連）と Apex（既存データとの関連）を並行して行う
+     * Apex の呼出しを先に開始し、応答を待つ間に LWC のチェックを行う
+     */
     async runCategory2(groups, parsedFiles) {
         const filesByKey = Object.fromEntries(parsedFiles.map((f) => [f.fileKey, f]));
-        const lwc = checkCategory2Lwc(groups);
-        const errors = [...lwc.errors];
-        // 5 秒を超える同期リクエストは組織全体で同時 10 件までのため、並列にせず順番に呼び出す【要確認 F-7】
-        for (const requestJson of toCategory2Requests(groups, lwc.csvResults)) {
+        const apexErrors = this.callCategory2Apex(toCategory2Requests(groups), filesByKey);
+        const errors = [...checkCategory2Lwc(groups), ...(await apexErrors)];
+        // 同じ行はチェック No. の順にする（LWC と Apex のエラーが混ざるため）
+        return errors.sort((a, b) => a.order - b.order || a.lineNo - b.lineNo || a.checkNo - b.checkNo);
+    }
+
+    /** Apex の整合性チェックを順番に呼び出す（5 秒を超える同期リクエストは組織全体で同時 10 件までのため、並列にしない【要確認 F-7】） */
+    async callCategory2Apex(requests, filesByKey) {
+        const errors = [];
+        for (const requestJson of requests) {
             // eslint-disable-next-line no-await-in-loop
             const result = await checkCategory2({ requestJson });
             errors.push(...(result.errors || []).map((e) => fromApexError(e, filesByKey)));
@@ -1397,8 +1836,8 @@ export default class JujJigyoCsvUploader extends LightningElement {
     // ========== エラーログのポップアップ ==========
 
     // チェック終了時に自動で表示する（閉じた後は画面の「エラー内容を表示」から再表示できる）
-    showErrorLog(errors) {
-        this.errorLog = createErrorLog(errors);
+    showErrorLog(errors, summary = null) {
+        this.errorLog = createErrorLog(errors, new Date(), summary);
         this.isErrorModalOpen = true;
     }
 
@@ -1414,6 +1853,20 @@ export default class JujJigyoCsvUploader extends LightningElement {
 
     get errorModalMessage() {
         return `エラーが ${this.errorLog.total} 件見つかりました。`;
+    }
+
+    // 登録時のエラー（一部の事業は登録済みの場合がある）
+    get isRegisterErrorLog() {
+        return Boolean(this.errorLog?.summary);
+    }
+
+    get registerSummaryMessage() {
+        const { registered, failed } = this.errorLog.summary;
+        return `登録済み ${registered.length} 件、未登録 ${failed.length} 件（従事事業）`;
+    }
+
+    get hasProgressMessage() {
+        return this.progressMessage !== '';
     }
 
     openErrorModal() {

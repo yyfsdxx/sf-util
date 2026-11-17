@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>従事事業CSV登録 結合テスト・件数測定データ作成</title>
+<style>
+    body { font-family: "Meiryo", sans-serif; margin: 24px; color: #222; }
+    h1 { font-size: 20px; border-left: 6px solid #e8730c; padding-left: 8px; }
+    h2 { font-size: 16px; margin-top: 28px; border-bottom: 1px solid #ccc; }
+    button { font-size: 15px; padding: 8px 20px; margin-right: 8px; cursor: pointer; }
+    input, select { font-size: 14px; padding: 4px; width: 90px; }
+    table.form td { padding: 4px 12px 4px 0; }
+    pre { background: #f5f5f5; padding: 12px; font-size: 13px; white-space: pre-wrap; }
+    .note { color: #666; font-size: 13px; }
+    .error { color: #c00; }
+</style>
+</head>
+<body>
+<h1>従事事業CSV登録 結合テスト・件数測定データ作成</h1>
+<p class="note">
+    「フォルダに作成」：選んだフォルダの下に testdata フォルダを作り、その下に CSV を作成します（Chrome・Edge）。Shift_JIS・CRLF・見出し行あり、ネット接続・Python は不要。<br>
+    フォルダに書き込めないブラウザの場合は、作成後に表示されるリンクから 1 ファイルずつダウンロードしてください。<br>
+    内容は make_volume.py・make_e2e.py と同じ（キーの範囲・前提データは README・scripts/apex/juj_csv_vol_*.apex・juj_csv_e2e_*.apex）。
+</p>
+
+<h2>件数（性能）測定（vol）</h2>
+<p class="note">
+    すべて新しい事業で、整合性チェックのエラーなし → 登録まで成功する。前提：juj_csv_vol_setup.apex でマスタ・会員を登録（MEMBERS は下の「必要な会員数」以上）。<br>
+    従事事業No. 9970001 から連続、従事場所 C000000081・支部 981・実施年度 2026、実施日は 2026/12/01 から連続、登録番号は 8830000 から連続（末尾 9 を除く）。
+</p>
+<table class="form">
+    <tr><td>プリセット</td><td><select id="preset"><option value="">（手入力）</option><option value="S">S：事業 20（約 6 千行）</option><option value="M">M：事業 100（約 3 万行）</option><option value="L" selected>L：事業 310（約 9 万行）</option></select></td></tr>
+    <tr><td>事業数</td><td><input id="n" type="number" min="1" max="9999"></td><td class="note">1～9,999（従事事業No. 9970001～）</td></tr>
+    <tr><td>実施日数（1 事業）</td><td><input id="d" type="number" min="1" max="120"></td><td class="note">明細の行数（1 事業）</td></tr>
+    <tr><td>1 日の人数</td><td><input id="p" type="number" min="1" max="100"></td><td class="note">募集人数・1 日の割当・実績の行数</td></tr>
+    <tr><td>1 人の従事日数</td><td><input id="k" type="number" min="1" max="120"></td><td class="note">連続する日に従事。応募の人数＝ceil(実施日数÷従事日数)×1 日の人数</td></tr>
+    <tr><td>応募明細の追加日数</td><td><input id="e" type="number" min="0" max="120"></td><td class="note">従事日の後ろに追加する従事可能日（実施日の範囲内）</td></tr>
+    <tr><td>名前</td><td><input id="name" type="text"></td><td class="note">フォルダ名 vol_名前</td></tr>
+</table>
+<button id="volBtn">フォルダに作成</button><span id="volStatus" class="note"></span>
+<pre id="volSummary"></pre>
+<div id="volLinks"></div>
+
+<h2>結合テスト（e2e）</h2>
+<p class="note">
+    e2e_ok：登録まで成功（新しい事業 1 件＋既存の事業への追加）／e2e_ng：整合性チェックのエラー（1 行＝1 ケース。期待結果は expected_e2e.md）。<br>
+    前提：juj_csv_e2e_insert.apex で既存データを登録。ケースを変える場合は make_e2e.py を変更し、このファイルの E2E_FILES を作り直す。
+</p>
+<button id="e2eBtn">フォルダに作成</button><span id="e2eStatus" class="note"></span>
+<div id="e2eLinks"></div>
+<pre id="e2eExpected"></pre>
+
+<script>
+// ===== データ定義（make_testdata.html と同じ） =====
+const KEY = ['jigyoNo', 'basyoNo', 'nendo'];
+// 列の並び（LWC（juj_JigyoCsvUploader.js）のファイルレイアウト と同じにすること。ずれると全行が No.5 フォーマットエラーになる）
+const COLUMNS = {
+    jigyo: [...KEY, 'jigyoName', 'jigyoKubun', 'sibuCode', 'syakinHoho', 'syakinTani', 'syakingaku', 'syakinZei',
+        'kotuhiHoho', 'kotuhiKazei', 'kotuhigaku', 'kotuhiZei', 'tyosyoSyakin', 'tyosyoSyakinName',
+        'tyosyoKotuhi', 'tyosyoKotuhiName', 'biko', 'hisuYobi', 'hisuKanoHi', 'hisuKiboNisu', 'hisuSkill',
+        'niniSkill', 'niniSkillToki', 'niniTyosyo', 'niniSodan', 'netKubun', 'netTaisyo', 'netKikanTo',
+        'netKikanFrom', 'sibuUserSosa'],
+    meisai: [...KEY, 'jisiNengapi', 'bosyuNinzu', 'kaisiJikoku', 'syuryoJikoku', 'jisiJikantai', 'biko'],
+    oubo: [...KEY, 'torokuNo', 'uketukeNo', 'kaiinKubun', 'yobiSun', 'yobiMon', 'yobiTue', 'yobiWed', 'yobiThu',
+        'yobiFri', 'yobiSat', 'kiboNisu', 'jujiKeiken', 'skillSyotoku', 'skillHojin', 'skillSisan',
+        'skillSyohi', 'skillKaisyaho', 'skillZaimu', 'skillJoto', 'skillZoyo', 'skillToki', 'tyosyoRonbun',
+        'sodanKamoku', 'biko', 'kotei', 'keitai', 'fax', 'mail'],
+    ouboMeisai: [...KEY, 'torokuNo', 'jujiKanoBi', 'kaisiJikoku', 'syuryoJikoku'],
+    wariate: [...KEY, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku', 'tuikaFlag', 'wariFlag', 'kakuteiFlag', 'jujiFlag', 'konkaiFlag', 'biko'],
+    jisseki: [...KEY, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku', 'zeirisiKubun', 'oyaNo', 'hojinNo', 'hojinEdaban', 'jujiJiseki',
+        'syakingaku', 'syakinSyohi', 'syakinGensen', 'ginkoCode', 'sitenCode', 'furikomiSyubetu', 'kozaNo',
+        'kozaMeigi', 'syakinHoho', 'kotuhigaku', 'kotuhiSyohi', 'kotuhiGensen', 'kotuhiHoho', 'kotuhiKazei',
+        'tyosyoSyakin', 'tyosyoSyakinName', 'tyosyoKotuhi', 'tyosyoKotuhiName', 'biko', 'siharaiNengapi',
+        'siharaiJikoDate', 'siharaiJikoTime', 'siharaiUserId', 'kozaSitei', 'tyoseiKingaku', 'furikomigaku']
+};
+// 見出し行（新機能設計書のファイルレイアウトの項目名。チェックでは読み飛ばす）
+const HEADERS = {
+    jigyo: ["従事事業No", "従事場所No", "実施年度", "従事事業名", "事業区分", "支部コード", "謝金支払方法", "謝金単位区分", "謝金額", "謝金額内税・外税", "交通費支払方法", "交通費課税区分", "交通費額", "交通費額内税・外税", "支払調書区分（謝金）", "支払調書区分名称（謝金）", "支払調書区分（交通費）", "支払調書区分名称（交通費）", "備考", "応募時必須入力項目フラグ（従事可能曜日）", "応募時必須入力項目フラグ（従事可能日）", "応募時必須入力項目フラグ（希望従事日数）", "応募時必須入力項目フラグ（スキル（5段階））", "応募時任意入力項目フラグ（スキル（5段階））", "応募時任意入力項目フラグ（スキル特記事項）", "応募時任意入力項目フラグ（主な著書、論文）", "応募時任意入力項目フラグ（相談科目）", "インターネット募集区分", "インターネット募集対象", "インターネット募集期間To", "インターネット募集期間From", "支部ユーザ操作"],
+    meisai: ["従事事業No", "従事場所No", "実施年度", "実施年月日", "募集人数", "開始時間", "終了時間", "実施時間帯", "備考"],
+    oubo: ["従事事業No", "従事場所No", "実施年度", "登録番号", "受付番号", "会員区分", "従事可能曜日フラグ（日）", "従事可能曜日フラグ（月）", "従事可能曜日フラグ（火）", "従事可能曜日フラグ（水）", "従事可能曜日フラグ（木）", "従事可能曜日フラグ（金）", "従事可能曜日フラグ（土）", "希望従事日数", "従事経験", "スキル（所得税）", "スキル（法人税）", "スキル（資産税）", "スキル（消費税）", "スキル（会社法）", "スキル（財務会計）", "スキル（譲渡・山林）", "スキル（贈与税）", "スキル特記事項", "主な著書、論文", "相談科目", "備考", "連絡先（固定電話）", "連絡先（携帯電話）", "連絡先（FAX）", "連絡先（Mail）"],
+    ouboMeisai: ["従事事業No", "従事場所No", "実施年度", "登録番号", "従事可能日", "開始時間", "終了時間"],
+    wariate: ["従事事業No", "従事場所No", "実施年度", "従事年月日", "登録番号", "開始時間", "終了時間", "追加フラグ", "割当フラグ", "確定フラグ", "従事フラグ", "今回フラグ", "備考"],
+    jisseki: ["従事事業No", "従事場所No", "実施年度", "従事年月日", "登録番号", "開始時間", "終了時間", "税理士区分", "親税理士番号", "法人番号", "法人枝番", "従事事績", "謝金額", "謝金消費税額", "謝金源泉税額", "謝金振込先銀行コード", "謝金振込先支店コード", "謝金振込先種別", "謝金振込先口座番号", "謝金振込先口座名義", "謝金支払方法", "交通費額", "交通費消費税額", "交通費源泉税額", "交通費支払方法", "交通費課税区分", "支払調書区分（謝金）", "支払調書区分名称（謝金）", "支払調書区分（交通費）", "支払調書区分名称（交通費）", "備考", "支払年月日", "支払出力実行日", "支払出力実行時刻", "支払出力ユーザID", "口座指定", "調整金額", "振込額"]
+};
+const FILES = [
+    ['jigyo', '01_従事事業.csv'],
+    ['meisai', '02_従事事業明細.csv'],
+    ['oubo', '03_従事事業応募.csv'],
+    ['ouboMeisai', '04_従事事業応募明細.csv'],
+    ['wariate', '05_従事事業割当.csv'],
+    ['jisseki', '06_従事事業実績.csv']
+];
+const BASE = {
+    jigyo: {
+        jigyoName: 'テスト相談会', jigyoKubun: '001', sibuCode: '001', syakinHoho: '1', syakinTani: '0',
+        syakingaku: '5000', syakinZei: '1', kotuhiHoho: '1', kotuhiKazei: '1', kotuhigaku: '1000', kotuhiZei: '1',
+        tyosyoSyakin: '24', tyosyoSyakinName: '相談謝金', tyosyoKotuhi: '24', tyosyoKotuhiName: '相談謝金',
+        biko: '', hisuYobi: '1', hisuKanoHi: '0', hisuKiboNisu: '1', hisuSkill: '1', niniSkill: '0',
+        niniSkillToki: '1', niniTyosyo: '1', niniSodan: '1', netKubun: '1', netTaisyo: '0',
+        netKikanTo: '20260430', netKikanFrom: '20260401', sibuUserSosa: '2'
+    },
+    meisai: { jisiNengapi: '20260410', bosyuNinzu: '5', kaisiJikoku: '0900', syuryoJikoku: '1700', jisiJikantai: '', biko: '' },
+    oubo: {
+        torokuNo: '1234567', uketukeNo: '1', kaiinKubun: '1', yobiSun: '0', yobiMon: '1', yobiTue: '1',
+        yobiWed: '0', yobiThu: '0', yobiFri: '1', yobiSat: '0', kiboNisu: '3', jujiKeiken: '1',
+        skillSyotoku: '5', skillHojin: '4', skillSisan: '3', skillSyohi: '2', skillKaisyaho: '1',
+        skillZaimu: '3', skillJoto: '3', skillZoyo: '3', skillToki: '', tyosyoRonbun: '', sodanKamoku: '所得税',
+        biko: '', kotei: '03-1234-5678', keitai: '090-1234-5678', fax: '', mail: 'test@example.com'
+    },
+    ouboMeisai: { torokuNo: '1234567', jujiKanoBi: '20260410', kaisiJikoku: '0900', syuryoJikoku: '1700' },
+    wariate: { jujiNengapi: '20260410', torokuNo: '1234567', kaisiJikoku: '0900', syuryoJikoku: '1700', tuikaFlag: '0', wariFlag: '0', kakuteiFlag: '1', jujiFlag: '1', konkaiFlag: '0', biko: '' },
+    jisseki: {
+        jujiNengapi: '20260410', torokuNo: '1234567', kaisiJikoku: '0900', syuryoJikoku: '1700', zeirisiKubun: '1', oyaNo: '', hojinNo: '', hojinEdaban: '',
+        jujiJiseki: '1.0', syakingaku: '5000', syakinSyohi: '500', syakinGensen: '510', ginkoCode: '0001',
+        sitenCode: '001', furikomiSyubetu: '1', kozaNo: '1234567', kozaMeigi: 'ﾃｽﾄ ﾀﾛｳ', syakinHoho: '1',
+        kotuhigaku: '1000', kotuhiSyohi: '0', kotuhiGensen: '0', kotuhiHoho: '1', kotuhiKazei: '1',
+        tyosyoSyakin: '24', tyosyoSyakinName: '相談謝金', tyosyoKotuhi: '24', tyosyoKotuhiName: '相談謝金',
+        biko: '', siharaiNengapi: '', siharaiJikoDate: '', siharaiJikoTime: '', siharaiUserId: '', kozaSitei: '1',
+        tyoseiKingaku: '0', furikomigaku: ''
+    }
+};
+
+const toLine = (key, row) => COLUMNS[key].map((name) => row[name] ?? '').join(',');
+const header = (key) => HEADERS[key].join(',');
+const csvText = (lines) => lines.join('\r\n') + '\r\n';
+
+// ===== 件数測定（make_volume.py と同じ） =====
+const VOL = { NENDO: '2026', JIGYO_NO_START: 9970001, BASYO_NO: 'C000000081', SIBU_CODE: '981', GINKO_CODE: '9801', SITEN_CODE: '981' };
+const PRESETS = { S: [20, 15, 5, 3, 1], M: [100, 15, 5, 3, 1], L: [310, 15, 5, 3, 1] }; // 事業数・実施日数・1 日の人数・1 人の従事日数・応募明細の追加日数
+const MEMBER_POOL = 18000; // 登録番号 8830000～8849999 のうち末尾 9 以外
+
+function* memberNumbers() {
+    for (let n = 8830000; n < 8850000; n++) {
+        if (n % 10 !== 9) yield String(n);
+    }
+}
+
+function volDates(d) {
+    const dates = [];
+    for (let i = 0; i < d; i++) {
+        const t = new Date(Date.UTC(2026, 11, 1 + i)); // 2026/12/01 から
+        dates.push(`${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, '0')}${String(t.getUTCDate()).padStart(2, '0')}`);
+    }
+    return dates;
+}
+
+/** 件数測定の行 → { rows: { fileKey: [row] }, members } */
+function buildVolume(n, d, p, k, e) {
+    const rows = Object.fromEntries(FILES.map(([key]) => [key, []]));
+    const numbers = memberNumbers();
+    const blocks = Math.ceil(d / k);
+    const dates = volDates(d);
+    for (let j = 0; j < n; j++) {
+        const common = { jigyoNo: String(VOL.JIGYO_NO_START + j), basyoNo: VOL.BASYO_NO, nendo: VOL.NENDO };
+        rows.jigyo.push({ ...BASE.jigyo, ...common, jigyoName: `件数測定 事業${j + 1}`, sibuCode: VOL.SIBU_CODE });
+        dates.forEach((day) => rows.meisai.push({ ...BASE.meisai, ...common, jisiNengapi: day, bosyuNinzu: String(p),
+            kaisiJikoku: '0900', syuryoJikoku: '1700', jisiJikantai: '' }));
+        let uketuke = 0;
+        for (let b = 0; b < blocks; b++) {
+            const workEnd = Math.min((b + 1) * k, d);
+            const kanoEnd = Math.min((b + 1) * k + e, d);
+            for (let q = 0; q < p; q++) {
+                const no = numbers.next().value;
+                uketuke++;
+                rows.oubo.push({ ...BASE.oubo, ...common, torokuNo: no, uketukeNo: String(uketuke) });
+                for (let i = b * k; i < kanoEnd; i++) {
+                    rows.ouboMeisai.push({ ...BASE.ouboMeisai, ...common, torokuNo: no, jujiKanoBi: dates[i] });
+                }
+                for (let i = b * k; i < workEnd; i++) {
+                    rows.wariate.push({ ...BASE.wariate, ...common, torokuNo: no, jujiNengapi: dates[i], wariFlag: '0', kakuteiFlag: '1', jujiFlag: '1' });
+                    rows.jisseki.push({ ...BASE.jisseki, ...common, torokuNo: no, jujiNengapi: dates[i], ginkoCode: VOL.GINKO_CODE, sitenCode: VOL.SITEN_CODE });
+                }
+            }
+        }
+    }
+    return { rows, members: n * blocks * p };
+}
+
+/** 件数測定のファイル → { files: [{ path, text, encoding }], summary } */
+function volumeFiles(name, n, d, p, k, e) {
+    const { rows, members } = buildVolume(n, d, p, k, e);
+    const folder = `vol_${name}`;
+    const files = FILES.map(([key, fileName]) => ({ path: `${folder}/${fileName}`, text: csvText([header(key), ...rows[key].map((r) => toLine(key, r))]) }));
+    const counts = FILES.map(([key]) => `${key} ${rows[key].length.toLocaleString()}`).join('、');
+    const total = FILES.reduce((sum, [key]) => sum + rows[key].length, 0);
+    const summary = `# 件数測定データ ${folder}\n\n`
+        + `- パラメータ：事業 ${n}、実施日 ${d} 日、1 日 ${p} 人、1 人 ${k} 日従事、応募明細 ＋${e} 日\n`
+        + `- 行数：${counts}（合計 ${total.toLocaleString()}）\n`
+        + `- 必要な会員数：${members.toLocaleString()}（juj_csv_vol_setup.apex の MEMBERS 以上）\n`
+        + `- 従事事業No.：${VOL.JIGYO_NO_START}～${VOL.JIGYO_NO_START + n - 1}\n`;
+    files.push({ path: `${folder}/summary.md`, text: summary, encoding: 'utf-8' });
+    return { files, summary };
+}
+
+// ===== 結合テスト（make_e2e.py の出力。2026/11/17） =====
+const E2E_FILES = {
+"e2e_ok/01_従事事業.csv": "従事事業No,従事場所No,実施年度,従事事業名,事業区分,支部コード,謝金支払方法,謝金単位区分,謝金額,謝金額内税・外税,交通費支払方法,交通費課税区分,交通費額,交通費額内税・外税,支払調書区分（謝金）,支払調書区分名称（謝金）,支払調書区分（交通費）,支払調書区分名称（交通費）,備考,応募時必須入力項目フラグ（従事可能曜日）,応募時必須入力項目フラグ（従事可能日）,応募時必須入力項目フラグ（希望従事日数）,応募時必須入力項目フラグ（スキル（5段階））,応募時任意入力項目フラグ（スキル（5段階））,応募時任意入力項目フラグ（スキル特記事項）,応募時任意入力項目フラグ（主な著書、論文）,応募時任意入力項目フラグ（相談科目）,インターネット募集区分,インターネット募集対象,インターネット募集期間To,インターネット募集期間From,支部ユーザ操作\r\n9980011,C000000001,2026,E2E 新しい事業,001,991,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n",
+"e2e_ok/02_従事事業明細.csv": "従事事業No,従事場所No,実施年度,実施年月日,募集人数,開始時間,終了時間,実施時間帯,備考\r\n9980011,C000000001,2026,20261110,3,,,0900-1200:2;1300-1700:1,\r\n9980011,C000000001,2026,20261111,2,,,,\r\n9980001,C000000001,2026,20261112,1,,,,\r\n",
+"e2e_ok/03_従事事業応募.csv": "従事事業No,従事場所No,実施年度,登録番号,受付番号,会員区分,従事可能曜日フラグ（日）,従事可能曜日フラグ（月）,従事可能曜日フラグ（火）,従事可能曜日フラグ（水）,従事可能曜日フラグ（木）,従事可能曜日フラグ（金）,従事可能曜日フラグ（土）,希望従事日数,従事経験,スキル（所得税）,スキル（法人税）,スキル（資産税）,スキル（消費税）,スキル（会社法）,スキル（財務会計）,スキル（譲渡・山林）,スキル（贈与税）,スキル特記事項,主な著書、論文,相談科目,備考,連絡先（固定電話）,連絡先（携帯電話）,連絡先（FAX）,連絡先（Mail）\r\n9980011,C000000001,2026,8810003,1,1,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980011,C000000001,2026,8810009,2,2,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980001,C000000001,2026,8810008,2,1,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n",
+"e2e_ok/04_従事事業応募明細.csv": "従事事業No,従事場所No,実施年度,登録番号,従事可能日,開始時間,終了時間\r\n9980011,C000000001,2026,8810003,20261110,0900,1200\r\n9980011,C000000001,2026,8810009,20261111,0900,1700\r\n9980001,C000000001,2026,8810008,20261112,0900,1700\r\n",
+"e2e_ok/05_従事事業割当.csv": "従事事業No,従事場所No,実施年度,従事年月日,登録番号,開始時間,終了時間,追加フラグ,割当フラグ,確定フラグ,従事フラグ,今回フラグ,備考\r\n9980011,C000000001,2026,20261110,8810003,0900,1200,0,0,1,1,0,\r\n9980011,C000000001,2026,20261111,8810009,0900,1700,0,1,0,0,0,\r\n9980001,C000000001,2026,20261112,8810008,0900,1700,0,1,0,0,0,\r\n",
+"e2e_ok/06_従事事業実績.csv": "従事事業No,従事場所No,実施年度,従事年月日,登録番号,開始時間,終了時間,税理士区分,親税理士番号,法人番号,法人枝番,従事事績,謝金額,謝金消費税額,謝金源泉税額,謝金振込先銀行コード,謝金振込先支店コード,謝金振込先種別,謝金振込先口座番号,謝金振込先口座名義,謝金支払方法,交通費額,交通費消費税額,交通費源泉税額,交通費支払方法,交通費課税区分,支払調書区分（謝金）,支払調書区分名称（謝金）,支払調書区分（交通費）,支払調書区分名称（交通費）,備考,支払年月日,支払出力実行日,支払出力実行時刻,支払出力ユーザID,口座指定,調整金額,振込額\r\n9980011,C000000001,2026,20261110,8810003,0900,1200,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980011,C000000001,2026,20261110,8810019,1300,1700,8,,,,1.0,5000,500,0,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980011,C000000001,2026,20261111,8810004,0900,1700,4,8810001,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980011,C000000001,2026,20261111,8810008,0900,1700,2,,990001,001,1.0,5000,500,0,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261104,8810001,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n",
+"e2e_ng/01_従事事業.csv": "従事事業No,従事場所No,実施年度,従事事業名,事業区分,支部コード,謝金支払方法,謝金単位区分,謝金額,謝金額内税・外税,交通費支払方法,交通費課税区分,交通費額,交通費額内税・外税,支払調書区分（謝金）,支払調書区分名称（謝金）,支払調書区分（交通費）,支払調書区分名称（交通費）,備考,応募時必須入力項目フラグ（従事可能曜日）,応募時必須入力項目フラグ（従事可能日）,応募時必須入力項目フラグ（希望従事日数）,応募時必須入力項目フラグ（スキル（5段階））,応募時任意入力項目フラグ（スキル（5段階））,応募時任意入力項目フラグ（スキル特記事項）,応募時任意入力項目フラグ（主な著書、論文）,応募時任意入力項目フラグ（相談科目）,インターネット募集区分,インターネット募集対象,インターネット募集期間To,インターネット募集期間From,支部ユーザ操作\r\n9980021,C000000004,2026,テスト相談会,001,993,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n9980022,C000000099,2026,テスト相談会,001,991,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n9980023,C000000003,2026,テスト相談会,001,991,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n9980002,C000000001,2026,テスト相談会,001,991,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n9980003,C000000001,2026,テスト相談会,001,991,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n9980040,C000000002,2026,テスト相談会,001,991,1,0,5000,1,1,1,1000,1,24,相談謝金,24,相談謝金,,1,0,1,1,0,1,1,1,1,0,20260430,20260401,2\r\n",
+"e2e_ng/02_従事事業明細.csv": "従事事業No,従事場所No,実施年度,実施年月日,募集人数,開始時間,終了時間,実施時間帯,備考\r\n9980028,C000000099,2026,20261110,1,,,,\r\n9980029,C000000001,2026,20261110,1,,,,\r\n9980003,C000000001,2026,20261115,1,,,,\r\n9980001,C000000001,2026,20261108,1,,,,\r\n9980001,C000000001,2026,20261113,1,,,,\r\n9980040,C000000002,2026,20261110,1,,,,\r\n",
+"e2e_ng/03_従事事業応募.csv": "従事事業No,従事場所No,実施年度,登録番号,受付番号,会員区分,従事可能曜日フラグ（日）,従事可能曜日フラグ（月）,従事可能曜日フラグ（火）,従事可能曜日フラグ（水）,従事可能曜日フラグ（木）,従事可能曜日フラグ（金）,従事可能曜日フラグ（土）,希望従事日数,従事経験,スキル（所得税）,スキル（法人税）,スキル（資産税）,スキル（消費税）,スキル（会社法）,スキル（財務会計）,スキル（譲渡・山林）,スキル（贈与税）,スキル特記事項,主な著書、論文,相談科目,備考,連絡先（固定電話）,連絡先（携帯電話）,連絡先（FAX）,連絡先（Mail）\r\n9980001,C000000001,2026,8810088,11,1,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980001,C000000001,2026,8810009,12,1,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980001,C000000001,2026,8810001,13,1,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980001,C000000001,2026,8810002,1,1,0,1,1,0,0,1,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980004,C000000001,2026,8810002,1,1,0,0,0,0,0,0,0,3,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980004,C000000001,2026,8810003,2,1,0,1,1,0,0,1,0,,1,5,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980004,C000000001,2026,8810004,3,1,0,1,1,0,0,1,0,3,1,,4,3,2,1,3,3,3,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980005,C000000001,2026,8810002,1,1,0,1,1,0,0,1,0,3,1,,,,,,,,,,,,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980005,C000000001,2026,8810003,2,1,0,1,1,0,0,1,0,3,1,3,,,,,,,,,,,,03-1234-5678,090-1234-5678,,test@example.com\r\n9980005,C000000001,2026,8810004,3,1,0,1,1,0,0,1,0,3,1,,,,,,,,,,,所得税,,03-1234-5678,090-1234-5678,,test@example.com\r\n",
+"e2e_ng/04_従事事業応募明細.csv": "従事事業No,従事場所No,実施年度,登録番号,従事可能日,開始時間,終了時間\r\n9980005,C000000001,2026,8810003,20261114,0900,1700\r\n9980005,C000000001,2026,8810004,20261114,0900,1700\r\n9980001,C000000001,2026,8810088,20261105,0900,1200\r\n9980001,C000000001,2026,8810006,20261105,0900,1200\r\n9980001,C000000001,2026,8810001,20261120,0900,1700\r\n9980001,C000000001,2026,8810001,20261105,0900,1200\r\n9980001,C000000001,2026,8810001,20261104,0900,1700\r\n",
+"e2e_ng/05_従事事業割当.csv": "従事事業No,従事場所No,実施年度,従事年月日,登録番号,開始時間,終了時間,追加フラグ,割当フラグ,確定フラグ,従事フラグ,今回フラグ,備考\r\n9980001,C000000001,2026,20261113,8810002,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261113,8810003,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261107,8810088,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261107,8810005,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261107,8810002,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261121,8810003,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261106,8810006,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261106,8810007,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261104,8810003,0900,1700,0,0,1,0,0,\r\n9980001,C000000001,2026,20261107,8810004,0900,1700,0,0,1,1,0,\r\n9980001,C000000001,2026,20261105,8810002,1300,1700,0,1,0,0,0,\r\n9980001,C000000001,2026,20261106,8810008,0900,1700,0,0,1,0,0,\r\n9980002,C000000001,2026,20261106,8810008,0900,1700,0,0,1,0,0,\r\n",
+"e2e_ng/06_従事事業実績.csv": "従事事業No,従事場所No,実施年度,従事年月日,登録番号,開始時間,終了時間,税理士区分,親税理士番号,法人番号,法人枝番,従事事績,謝金額,謝金消費税額,謝金源泉税額,謝金振込先銀行コード,謝金振込先支店コード,謝金振込先種別,謝金振込先口座番号,謝金振込先口座名義,謝金支払方法,交通費額,交通費消費税額,交通費源泉税額,交通費支払方法,交通費課税区分,支払調書区分（謝金）,支払調書区分名称（謝金）,支払調書区分（交通費）,支払調書区分名称（交通費）,備考,支払年月日,支払出力実行日,支払出力実行時刻,支払出力ユーザID,口座指定,調整金額,振込額\r\n9980001,C000000001,2026,20261107,8810088,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261107,8810019,0900,1700,7,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261106,8810004,0900,1700,4,8810077,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261107,8810003,0900,1700,2,,990001,002,1.0,5000,500,0,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261107,8810008,0900,1700,1,,,,1.0,5000,500,510,9902,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261105,8810002,1300,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261122,8810003,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261106,8810007,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261106,8810006,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980001,C000000001,2026,20261106,8810003,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n9980002,C000000001,2026,20261106,8810003,0900,1700,1,,,,1.0,5000,500,510,9901,991,1,1234567,ﾃｽﾄ ﾀﾛｳ,1,1000,0,0,1,1,24,相談謝金,24,相談謝金,,,,,,1,0,\r\n",
+"expected_e2e.md": "# 結合テスト（e2e）の期待結果\n\n> 前提：scripts/apex/juj_csv_e2e_insert.apex で既存データを登録済み。取込ユーザ：システム管理者（事務局ユーザ）。6 ファイルすべてチェックありで取り込む。行番号は見出し行を 1 行目とする\n\n## e2e_ok（登録まで成功）\n\n- 画面：「登録しました。（従事事業 2 件）」、画面は初期表示に戻る\n- 9980011（新しい事業）：従事事業 1、明細 2（11/10 の実施時間帯明細 `[{\"startTime\":\"09:00\",\"endTime\":\"12:00\",\"count\":2},{\"startTime\":\"13:00\",\"endTime\":\"17:00\",\"count\":1}]`・開始 9:00・終了 17:00、11/11 は従事場所マスタの 9:00～17:00・人数 2）、応募 2（8810009 は相談員マスタ）、応募明細 2、割当 2（8810003 は実績ありのため従事フラグ 1）、実績 4（8810019 の税理士区分は空、8810008 の事務所・法人は 法人番号 990001-001、振込額は計算値）\n- 9980001（既存の事業に追加）：明細 11/12、応募 8810008（受付番号 2）、応募明細・割当 8810008 11/12、実績 8810001 11/04（従事事業割当＝既存の割当）。既存の割当 8810001 11/04 の従事フラグが 0 → 1\n- 取り込んだデータの削除：scripts/apex/juj_csv_e2e_delete_registered.apex（既存データは残す。割当の従事フラグも戻す）\n\n## e2e_ng（整合性チェックのエラー。何も登録されない）\n\n- 画面：「対象ファイルにエラーが見つかりました。」（SYSTEM-6105）、ポップアップ「エラーが 52 件見つかりました。」\n- jigyo 2行目（9980021）：No.21：支部コード 993 の事務所・法人がない → No.21\n- jigyo 3行目（9980022）：No.22：従事場所No. がない → No.22\n- jigyo 4行目（9980023）：No.23：従事場所（支部 992）と支部コード 991 が不一致 → No.23\n- jigyo 5行目（9980002）：No.24：既存の事業キー → No.24\n- jigyo 6行目（9980003）：No.24・25：既存の事業キー、一括割当中 → No.24・No.25\n- jigyo 7行目（9980040）：（No.40 の明細の親。エラーなし） → エラーなし\n- meisai 2行目（9980028）：No.28・29：従事場所No. がない（事業も特定できない） → No.28・No.29\n- meisai 3行目（9980029）：No.29：従事事業がない → No.29\n- meisai 4行目（9980003）：No.30：一括割当中 → No.30\n- meisai 5行目（9980001）：No.38：既存の明細と同じ日 → No.38\n- meisai 6行目（9980001）：No.39：募集人数 1 に取込の割当 2 件（割当の 2 行は No.72） → No.39\n- meisai 7行目（9980040）：No.40：時間帯なし・従事場所マスタの時間なし → No.40\n- oubo 2行目（9980001）：No.45：登録番号がない → No.45\n- oubo 3行目（9980001）：No.46：会員区分＝会員 で相談員の番号 → No.46\n- oubo 4行目（9980001）：No.47：既存の応募（同じ従事者） → No.47\n- oubo 5行目（9980001）：No.48：既存の応募と同じ受付番号 → No.48\n- oubo 6行目（9980004）：No.49：従事可能曜日 必須で全部 0 → No.49\n- oubo 7行目（9980004）：No.51：希望従事日数 必須で空 → No.51\n- oubo 8行目（9980004）：No.52：スキル 必須で空あり → No.52\n- oubo 9行目（9980005）：No.50：従事可能日 必須で応募明細なし → No.50\n- oubo 10行目（9980005）：No.53：スキル 入力不可で入力あり → No.53\n- oubo 11行目（9980005）：No.54：相談科目 入力不可で入力あり → No.54\n- ouboMeisai 2行目（9980005）：（No.53 の応募明細。エラーなし） → エラーなし\n- ouboMeisai 3行目（9980005）：（No.54 の応募明細。エラーなし） → エラーなし\n- ouboMeisai 4行目（9980001）：No.58：登録番号がない → No.58\n- ouboMeisai 5行目（9980001）：No.59：応募がない → No.59\n- ouboMeisai 6行目（9980001）：No.60：同じ日の明細がない → No.60\n- ouboMeisai 7行目（9980001）：No.61：既存の応募明細 → No.61\n- ouboMeisai 8行目（9980001）：No.62：同じ日に既存の割当あり → No.62\n- wariate 2行目（9980001）：（No.39 の割当 1。No.72） → No.72\n- wariate 3行目（9980001）：（No.39 の割当 2。No.72） → No.72\n- wariate 4行目（9980001）：No.66：登録番号がない → No.66\n- wariate 5行目（9980001）：No.67：懲戒処分（業務停止） → No.67\n- wariate 6行目（9980001）：No.68：既存の割当（同じ日・時間帯） → No.68\n- wariate 7行目（9980001）：No.69：同じ日の明細がない → No.69\n- wariate 8行目（9980001）：No.70：他の事業（9980002）に既存の割当 → No.70\n- wariate 9行目（9980001）：No.71：他の事業（9980002）に既存の実績 → No.71\n- wariate 10行目（9980001）：No.72：募集人数 1 に既存の割当 1 件 → No.72\n- wariate 11行目（9980001）：No.73：従事フラグ 1 で実績なし → No.73\n- wariate 12行目（9980001）：No.74：従事フラグ 0 で既存の実績あり → No.74\n- wariate 13行目（9980001）：No.70（取込データ）：同じ日に 9980002 の割当（次の行） → No.70\n- wariate 14行目（9980002）：No.70（取込データ）：同じ日に 9980001 の割当（前の行） → No.70\n- jisseki 2行目（9980001）：No.86：登録番号がない → No.86\n- jisseki 3行目（9980001）：No.87：法人の相談員に 7（個人） → No.87\n- jisseki 4行目（9980001）：No.88：親税理士番号がない → No.88\n- jisseki 5行目（9980001）：No.89：法人番号・枝番がない → No.89\n- jisseki 6行目（9980001）：No.90：銀行コードがない → No.90\n- jisseki 7行目（9980001）：No.91：既存の実績（同じ日・時間帯） → No.91\n- jisseki 8行目（9980001）：No.92：同じ日の明細がない → No.92\n- jisseki 9行目（9980001）：No.93：他の事業（9980002）に既存の実績 → No.93\n- jisseki 10行目（9980001）：No.94：他の事業（9980002）に既存の割当 → No.94\n- jisseki 11行目（9980001）：No.93（取込データ）：同じ日に 9980002 の実績（次の行） → No.93\n- jisseki 12行目（9980002）：No.93（取込データ）：同じ日に 9980001 の実績（前の行） → No.93\n"
+};
+const e2eFiles = () => Object.entries(E2E_FILES).map(([path, text]) => ({ path, text: path.endsWith('.md') ? text : text.replace(/\r?\n/g, '\r\n'), encoding: path.endsWith('.md') ? 'utf-8' : undefined }));
+
+// ===== Shift_JIS（CP932）への変換：ブラウザの TextDecoder から逆引き表を作る =====
+let sjisTable = null;
+function buildSjisTable() {
+    const table = new Map();
+    const decoder = new TextDecoder('shift_jis');
+    for (let b = 0xa1; b <= 0xdf; b++) {
+        table.set(decoder.decode(new Uint8Array([b])), [b]); // 半角カナ
+    }
+    const leads = [];
+    for (let b = 0x81; b <= 0x9f; b++) leads.push(b);
+    for (let b = 0xe0; b <= 0xfc; b++) leads.push(b);
+    leads.forEach((lead) => {
+        for (let trail = 0x40; trail <= 0xfc; trail++) {
+            if (trail === 0x7f) continue;
+            const ch = decoder.decode(new Uint8Array([lead, trail]));
+            if (ch.length === 1 && ch !== '�' && !table.has(ch)) {
+                table.set(ch, [lead, trail]);
+            }
+        }
+    });
+    return table;
+}
+function encodeSjis(text) {
+    sjisTable = sjisTable || buildSjisTable();
+    const bytes = [];
+    for (const ch of text) {
+        const code = ch.codePointAt(0);
+        if (code < 0x80) {
+            bytes.push(code);
+        } else {
+            const b = sjisTable.get(ch);
+            if (!b) throw new Error(`Shift_JIS に変換できない文字：${ch}`);
+            bytes.push(...b);
+        }
+    }
+    return new Uint8Array(bytes);
+}
+const encode = (file) => (file.encoding === 'utf-8' ? new TextEncoder().encode(file.text) : encodeSjis(file.text));
+
+// ===== 画面 =====
+async function writeToFolder(files) {
+    const parent = await window.showDirectoryPicker({ mode: 'readwrite' });
+    const root = await parent.getDirectoryHandle('testdata', { create: true });
+    for (const f of files) {
+        const parts = f.path.split('/');
+        let dir = root;
+        for (const name of parts.slice(0, -1)) {
+            dir = await dir.getDirectoryHandle(name, { create: true });
+        }
+        const handle = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+        const writable = await handle.createWritable();
+        await writable.write(encode(f));
+        await writable.close();
+    }
+}
+
+function showLinks(container, files) {
+    container.innerHTML = '';
+    files.forEach((f) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([encode(f)]));
+        a.download = f.path.replace('/', '_');
+        a.textContent = f.path;
+        a.style.marginRight = '16px';
+        container.appendChild(a);
+    });
+}
+
+async function save(files, status, links, label) {
+    if (!window.showDirectoryPicker) {
+        showLinks(links, files);
+        status.textContent = '　このブラウザはフォルダへの書き込みに対応していません。下のリンクからダウンロードしてください。';
+        return;
+    }
+    try {
+        status.textContent = '　作成中…';
+        await writeToFolder(files);
+        status.textContent = `　作成しました（testdata/${label}、${files.length} ファイル）`;
+    } catch (err) {
+        status.textContent = err.name === 'AbortError' ? '' : `　エラー：${err.message}`;
+    }
+}
+
+if (typeof document !== 'undefined') {
+    const $ = (id) => document.getElementById(id);
+    const fields = ['n', 'd', 'p', 'k', 'e'];
+    const applyPreset = () => {
+        const v = $('preset').value;
+        if (!v) return;
+        PRESETS[v].forEach((x, i) => { $(fields[i]).value = x; });
+        $('name').value = v;
+    };
+    $('preset').addEventListener('change', applyPreset);
+    fields.forEach((f) => $(f).addEventListener('input', () => { $('preset').value = ''; }));
+    applyPreset();
+
+    $('volBtn').addEventListener('click', async () => {
+        const [n, d, p, k, e] = fields.map((f) => parseInt($(f).value, 10));
+        const name = ($('name').value || 'custom').trim();
+        const status = $('volStatus');
+        status.className = 'note';
+        const members = n * Math.ceil(d / k) * p;
+        let error = null;
+        if ([n, d, p, k, e].some((x) => Number.isNaN(x)) || n < 1 || d < 1 || p < 1 || k < 1 || e < 0) error = '数値を入力してください';
+        else if (n > 9999) error = '事業数は 9,999 以下にしてください（従事事業No. 9970001～9979999）';
+        else if (members > MEMBER_POOL) error = `必要な会員数 ${members.toLocaleString()} が登録番号の範囲（${MEMBER_POOL.toLocaleString()}）を超えます`;
+        else if (!/^[A-Za-z0-9_-]+$/.test(name)) error = '名前は英数字・_・- のみ';
+        if (error) {
+            status.className = 'error';
+            status.textContent = `　${error}`;
+            return;
+        }
+        const { files, summary } = volumeFiles(name, n, d, p, k, e);
+        $('volSummary').textContent = summary;
+        await save(files, status, $('volLinks'), `vol_${name}`);
+    });
+
+    $('e2eExpected').textContent = E2E_FILES['expected_e2e.md'];
+    $('e2eBtn').addEventListener('click', () => save(e2eFiles(), $('e2eStatus'), $('e2eLinks'), 'e2e_ok・e2e_ng'));
+}
+</script>
+</body>
+</html>

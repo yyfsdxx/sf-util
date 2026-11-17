@@ -1,7 +1,7 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 件数確認スクリプト
 // 実行：sf apex run --file scripts/apex/juj_testdata_check.apex --target-org <alias>
-// 期待値：どちらの版も 34件（JSON 版 応募明細 2・割当 2／時間帯1件版 応募明細 1・割当 3）
+// 期待値：どちらの版も 38件（JSON 版 応募明細 2・割当 2／時間帯1件版 応募明細 1・割当 3）
 // =====================================================================
 
 // ---------- テストデータのキー（固定値）----------
@@ -29,7 +29,7 @@ Integer ouboMeisai = [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_M
 Integer wariate = [SELECT COUNT() FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jigyo__c IN :jigyos];
 
 System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（2）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
-    + '（8）、従事事業明細 ' + meisai + '（5）、会員 ' + members.size() + '（4）、相談員 ' + sodanins.size() + '（2）、応募 ' + oubos.size()
+    + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（4）、相談員 ' + sodanins.size() + '（2）、応募 ' + oubos.size()
     + '（7）、応募明細 ' + ouboMeisai + '（JSON 版 2／時間帯1件版 1）、割当 ' + wariate + '（JSON 版 2／時間帯1件版 3）');
 
 // 081 の割当人数の確認用（事業A の割当の一覧）
