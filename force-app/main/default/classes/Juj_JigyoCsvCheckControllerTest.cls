@@ -281,6 +281,9 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('jigyo:2:22'), '従事場所No');
         Assert.isTrue(result.contains('meisai:2:28'), '明細 従事場所No');
         Assert.isFalse(result.contains('meisai:2:40'), '従事場所マスタが取得できないため No.40（時間帯）は判定しない（1 つの原因で 1 件）');
+        Assert.isFalse(result.contains('ouboMeisai:2:60'), '明細の時間帯が求められないため 時間帯の No.60 は判定しない');
+        Assert.isFalse(result.contains('wariate:2:69'), '同上 No.69');
+        Assert.isFalse(result.contains('jisseki:2:92'), '同上 No.92');
         Assert.isTrue(result.contains('oubo:2:45'), '応募 登録番号');
         Assert.isTrue(result.contains('ouboMeisai:2:58'), '応募明細 登録番号');
         Assert.isTrue(result.contains('wariate:2:66'), '割当 登録番号');

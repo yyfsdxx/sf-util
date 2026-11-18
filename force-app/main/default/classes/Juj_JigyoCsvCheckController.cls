@@ -812,7 +812,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
         if (!hasMeisai(c, r, kanoBi)) {
             add(r, 60, 'SYSTEM-7002', X_MEISAI_OF_KANOBI);
-        } else if (!meisaiSlots(c, r, kanoBi).containsKey(slot)) {
+        } else if (isOutOfSlots(meisaiSlots(c, r, kanoBi), slot)) {
             add(r, 60, 'SYSTEM-7002', X_MEISAI_SLOT_OF_KANOBI); // 時間帯が明細の時間帯にない（D-55）
         }
         if (person != null) {
@@ -846,7 +846,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         Map<String, Integer> slots = meisaiSlots(c, r, nengapi);
         if (hasAnyMeisai(c) && !hasMeisai(c, r, nengapi)) {
             add(r, 69, 'SYSTEM-7002', X_MEISAI_OF_NENGAPI);
-        } else if (hasMeisai(c, r, nengapi) && !slots.containsKey(slot)) {
+        } else if (hasMeisai(c, r, nengapi) && isOutOfSlots(slots, slot)) {
             add(r, 69, 'SYSTEM-7002', X_MEISAI_SLOT_OF_NENGAPI); // 時間帯が明細の時間帯にない（D-55）
         }
         if (person != null && hasOtherJigyo(c, wariJigyoByPersonDate.get(k))) {
@@ -909,7 +909,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
         if (hasAnyMeisai(c) && !hasMeisai(c, r, nengapi)) {
             add(r, 92, 'SYSTEM-7002', X_MEISAI_OF_NENGAPI);
-        } else if (hasMeisai(c, r, nengapi) && !meisaiSlots(c, r, nengapi).containsKey(slot)) {
+        } else if (hasMeisai(c, r, nengapi) && isOutOfSlots(meisaiSlots(c, r, nengapi), slot)) {
             add(r, 92, 'SYSTEM-7002', X_MEISAI_SLOT_OF_NENGAPI); // 時間帯が明細の時間帯にない（D-55）
         }
         if (person != null && hasOtherJigyo(c, jissJigyoByPersonDate.get(k))) {
@@ -995,6 +995,15 @@ public with sharing class Juj_JigyoCsvCheckController {
             return meisaiSlotsByJigyo.get(c.existing.Id).get(d);
         }
         return csvMeisaiSlots(c.basyo, r.csvMeisaiJikantai);
+    }
+
+    /**
+     * 時間帯が明細の時間帯にない（No.60・69・92）。
+     * 明細の時間帯が求められない場合（従事場所マスタが取得できない No.28、従事場所マスタの時間もない No.40）は判定しない
+     * （参照先が取得できない行は、その参照先を使うチェックを行わない）
+     */
+    private static Boolean isOutOfSlots(Map<String, Integer> slots, String slot) {
+        return !slots.isEmpty() && !slots.containsKey(slot);
     }
 
     /**
