@@ -236,7 +236,7 @@ const JIGYO = [
     col('tyosyoSyakinName', '支払調書区分名称（謝金）', 20, TYPE.TEXT),
     col('tyosyoKotuhi', '支払調書区分（交通費）', 2, TYPE.CODE, { code: 'tyosyo', zeroOk: true }), // 条件付き（No.13）
     col('tyosyoKotuhiName', '支払調書区分名称（交通費）', 20, TYPE.TEXT),
-    col('biko', '備考', 256, TYPE.TEXT),
+    col('biko', '備考', 255, TYPE.TEXT),
     col('hisuYobi', '応募時必須入力項目フラグ（従事可能曜日）', 1, TYPE.CODE, { code: 'hisuFlag' }),
     col('hisuKanoHi', '応募時必須入力項目フラグ（従事可能日）', 1, TYPE.CODE, { code: 'hisuFlag' }),
     col('hisuKiboNisu', '応募時必須入力項目フラグ（希望従事日数）', 1, TYPE.CODE, { code: 'hisuFlag' }),
@@ -253,7 +253,7 @@ const JIGYO = [
     col('sibuUserSosa', '支部ユーザ操作', 1, TYPE.CODE, { code: 'sibuUserSosa' }) // 事務局ユーザのみ必須（No.17）
 ];
 
-// 従事事業明細（FLP007、8 列）
+// 従事事業明細（FLP007、9 列）
 const MEISAI = [
     ...KEY_COLUMNS,
     col('jisiNengapi', '実施年月日', 8, TYPE.DATE, { req: true }),
@@ -264,7 +264,7 @@ const MEISAI = [
     col('biko', '備考', 50, TYPE.TEXT)
 ];
 
-// 従事事業応募（FLP008、30 列）
+// 従事事業応募（FLP008、31 列）
 const OUBO = [
     ...KEY_COLUMNS,
     col('torokuNo', '登録番号', 7, TYPE.TEXT, { req: true }),
@@ -290,14 +290,14 @@ const OUBO = [
     col('skillToki', 'スキル特記事項', 100, TYPE.TEXT),
     col('tyosyoRonbun', '主な著書、論文', 100, TYPE.TEXT),
     col('sodanKamoku', '相談科目', 32, TYPE.TEXT),
-    col('biko', '備考', 256, TYPE.TEXT),
+    col('biko', '備考', 255, TYPE.TEXT),
     col('kotei', '連絡先（固定電話）', 14, TYPE.TEXT), // 形式は No.41。連絡先（TEL）を 固定電話・携帯電話 に分割（11/11 本人。D-9）
     col('keitai', '連絡先（携帯電話）', 14, TYPE.TEXT), // 形式は No.41
     col('fax', '連絡先（FAX）', 14, TYPE.TEXT), // 形式は No.41
-    col('mail', '連絡先（Mail）', 256, TYPE.TEXT)
+    col('mail', '連絡先（Mail）', 255, TYPE.TEXT)
 ];
 
-// 従事事業応募明細（FLP009、5 列）
+// 従事事業応募明細（FLP009、7 列）
 const OUBO_MEISAI = [
     ...KEY_COLUMNS,
     col('torokuNo', '登録番号', 7, TYPE.TEXT, { req: true }),
@@ -306,7 +306,7 @@ const OUBO_MEISAI = [
     col('syuryoJikoku', '終了時間', 4, TYPE.TIME, { req: true })
 ];
 
-// 従事事業割当（FLP010、11 列）。フラグは省略時 0
+// 従事事業割当（FLP010、13 列）。フラグは省略時 0
 const WARIATE = [
     ...KEY_COLUMNS,
     col('jujiNengapi', '従事年月日', 8, TYPE.DATE, { req: true }),
@@ -321,7 +321,7 @@ const WARIATE = [
     col('biko', '備考', 100, TYPE.TEXT) // 【要確認 D-35】新レイアウト 100 桁
 ];
 
-// 従事事業実績（FLP011、36 列）
+// 従事事業実績（FLP011、38 列）
 const JISSEKI = [
     ...KEY_COLUMNS,
     col('jujiNengapi', '従事年月日', 8, TYPE.DATE, { req: true }),
@@ -351,7 +351,7 @@ const JISSEKI = [
     col('tyosyoSyakinName', '支払調書区分名称（謝金）', 20, TYPE.TEXT),
     col('tyosyoKotuhi', '支払調書区分（交通費）', 2, TYPE.CODE, { code: 'tyosyo' }),
     col('tyosyoKotuhiName', '支払調書区分名称（交通費）', 20, TYPE.TEXT),
-    col('biko', '備考', 256, TYPE.TEXT),
+    col('biko', '備考', 255, TYPE.TEXT),
     col('siharaiNengapi', '支払年月日', 8, TYPE.NONE),
     col('siharaiJikoDate', '支払出力実行日', 8, TYPE.NONE),
     col('siharaiJikoTime', '支払出力実行時刻', 5, TYPE.NONE),

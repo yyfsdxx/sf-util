@@ -280,6 +280,7 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('jigyo:2:21'), '支部コード');
         Assert.isTrue(result.contains('jigyo:2:22'), '従事場所No');
         Assert.isTrue(result.contains('meisai:2:28'), '明細 従事場所No');
+        Assert.isFalse(result.contains('meisai:2:40'), '従事場所マスタが取得できないため No.40（時間帯）は判定しない（1 つの原因で 1 件）');
         Assert.isTrue(result.contains('oubo:2:45'), '応募 登録番号');
         Assert.isTrue(result.contains('ouboMeisai:2:58'), '応募明細 登録番号');
         Assert.isTrue(result.contains('wariate:2:66'), '割当 登録番号');
@@ -742,6 +743,20 @@ private class Juj_JigyoCsvCheckControllerTest {
         );
         Assert.isTrue(result.contains('meisai:2:40'), '時間帯を決められない');
         Assert.isFalse(result.contains('meisai:3:40'), '開始時間・終了時間 から時間帯を決める');
+    }
+
+    // 従事者が取得できない場合（No.45）は、受付番号の重複（No.48）を判定しない
+    @IsTest
+    static void check_noPerson_noUketukeError() {
+        Set<String> result = check(
+            JIGYO_NO,
+            new List<Juj_JigyoCsvCheckController.RowData>{
+                row('oubo', 2, JIGYO_NO, new Map<String, String>{ 'torokuNo' => WRONG_NO, 'uketukeNo' => '1', 'kaiinKubun' => '1', 'yobiMon' => '1' })
+            },
+            USER_JIMUKYOKU
+        );
+        Assert.isTrue(result.contains('oubo:2:45'), '登録番号なし');
+        Assert.isFalse(result.contains('oubo:2:48'), '従事者が取得できないため No.48 は判定しない（既存の応募の受付番号は 1）');
     }
 
     // 既存の明細の時間帯：実施時間帯明細（JSON）、ない場合は 開始時間・終了時間

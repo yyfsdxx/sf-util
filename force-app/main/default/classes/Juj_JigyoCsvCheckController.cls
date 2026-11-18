@@ -723,9 +723,12 @@ public with sharing class Juj_JigyoCsvCheckController {
             add(r, 38, 'WLP029-0007', X_JISI_NENGAPI);
         }
         // No.40 実施時間帯・開始時間・終了時間 を省略し、従事場所マスタの 開始時間・終了時間 もない（D-55）
+        // 従事場所マスタが取得できない場合（No.22・28）は判定しない（参照先が取得できない行は、その参照先を使うチェックを行わない）
         Map<String, Integer> slots = csvMeisaiSlots(c.basyo, csvJikantaiOf(r));
         if (slots.isEmpty()) {
-            add(r, 40, 'SYSTEM-5101', X_JISI_JIKANTAI);
+            if (c.basyo != null) {
+                add(r, 40, 'SYSTEM-5101', X_JISI_JIKANTAI);
+            }
             return;
         }
         // No.39 募集人数超過：時間帯ごと（D-44）
@@ -755,8 +758,9 @@ public with sharing class Juj_JigyoCsvCheckController {
             }
         }
         // No.48 受付番号：同じ事業の登録済みの応募（他の従事者）と重複
+        // 従事者が取得できない場合（No.45）は判定しない（同じ従事者の応募か判断できないため）
         String uketukeNo = val(r, 'uketukeNo');
-        if (c.existing != null && String.isNotBlank(uketukeNo) && uketukeNo.isNumeric()) {
+        if (found != null && c.existing != null && String.isNotBlank(uketukeNo) && uketukeNo.isNumeric()) {
             String k = c.existing.Id + '|' + Decimal.valueOf(uketukeNo).longValue();
             if (ouboPersonByUketukeNo.containsKey(k) && ouboPersonByUketukeNo.get(k) != found) {
                 add(r, 48, 'WLP029-0007', X_UKETUKE_NO);
