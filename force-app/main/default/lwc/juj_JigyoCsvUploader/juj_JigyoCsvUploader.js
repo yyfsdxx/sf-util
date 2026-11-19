@@ -92,12 +92,12 @@ function getMessage(id, x = '', y = '', z = '') {
 // ============================================================
 /**
  * 従事事業CSV登録 コード変換表
- * CSV の値（現行コード）→ 選択リストの API 参照名。設計書「32-2」6.1。
- * ・従事事業の選択リストは API 参照名＝コード（toApiValues でコードをそのまま渡す）。表の値は実績等で使う。
+ * CSV の値（現行コード）→ 名称。設計書「43」■6 6.1。
+ * ・選択リストは API 参照名＝コードのため、登録ではコードをそのまま渡す（toApiValues）。表の値（名称）は参考。
+ *   表は No.9 のコード値チェック、登録しない値（null：税理士区分 7・8）の判定、チェックボックス（口座指定）の変換に使う。
  * ・ファイル内チェックのコード値チェック（No.9）は、この表にコードがあるかで判定する。
  * ・登録時の変換も、この表（toApiValue）だけを使う。
  * 【要確認 D-54】保持場所が決まるまでここに直接記載する。
- * 【要確認 D-53】選択リストの API 参照名がコードに変更された場合は、値をコードと同じにする（または toApiValue でコードをそのまま返す）。
  */
 const CODE_TABLE = {
     // 事業区分（選択リストの API 参照名＝コード。11/09 org で確認。表示ラベルは「00010_もしもし税金相談室」等）
@@ -1481,17 +1481,16 @@ function fromApexError(e, filesByKey, kubun = KUBUN.CATEGORY2) {
  */
 const REGISTER_JIGYO_PER_CALL = 1; // 1 回の Apex 呼出しで登録する事業数（暫定 1。1 事業の件数が少なければまとめてよい。F-2）【要確認 A-1・F-7】
 
-/** 選択リストの値がコードのファイル（従事事業：選択リストの API 参照名をコードに変更済み。11/16 本人。D-53） */
-const API_IS_CODE_FILES = new Set([FILE_KEY.JIGYO]);
+/** コード変換表の値をそのまま渡すコード項目（選択リストではない項目。口座指定＝チェックボックス）。それ以外はコードをそのまま渡す */
+const NON_PICKLIST_CODES = new Set(['kozaSitei']);
 
 /**
- * 登録時の コード項目 → 選択リストの値（値がない・登録しない値（支払調書区分 0、税理士区分 7・8 等）は含めない）
- * ・API_IS_CODE_FILES のファイル：コードをそのまま渡す。
- * ・それ以外：コード変換表（CODE_TABLE）の値を渡す。
+ * 登録時の コード項目 → 登録する値（値がない・登録しない値（支払調書区分 0、税理士区分 7・8 等）は含めない）
+ * ・選択リスト：コードをそのまま渡す（全オブジェクトの選択リストは API 参照名＝コード。従事事業 11/16、実績 11/19 本人。D-53）
+ * ・NON_PICKLIST_CODES：コード変換表（CODE_TABLE）の値を渡す
  */
 function toApiValues(fileKey, data) {
     const api = {};
-    const isCode = API_IS_CODE_FILES.has(fileKey);
     LAYOUTS[fileKey].forEach((column) => {
         if (column.type !== TYPE.CODE) {
             return;
@@ -1499,7 +1498,7 @@ function toApiValues(fileKey, data) {
         const code = data[column.name];
         const value = toApiValue(column.code, code);
         if (value !== null && value !== undefined) {
-            api[column.name] = isCode ? String(code) : String(value);
+            api[column.name] = NON_PICKLIST_CODES.has(column.code) ? String(value) : String(code);
         }
     });
     return api;

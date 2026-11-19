@@ -4,7 +4,7 @@
  *   1 回の呼出しで登録する事業数は LWC の定数（REGISTER_JIGYO_PER_CALL）。ガバナ制限は呼出し単位で共有する。
  * ・事業ごとに Savepoint を設定する（1 事業＝1 トランザクション相当）。事業の中でエラーがあれば、その事業で登録・更新したデータをすべて取り消し、次の事業を続ける（F-2・F-3）。
  * ・登録の直前の再チェックは行わない（11/16 本人。チェックから登録までの間に他のユーザが同じ事業を更新する可能性は低く、時間がかかるため。F-10）。
- * ・コード項目は LWC がコード変換表（CODE_TABLE）で変換した値（RowData.api）を設定する。変換表は LWC の 1 か所のみ（D-54）。
+ * ・コード項目は LWC が作った登録する値（RowData.api。選択リストはコード、口座指定は true／false、登録しない値は除く）を設定する。変換表は LWC の 1 か所のみ（D-54）。
  * ・受け渡しの形（JigyoData・RowData・CheckError）は Juj_JigyoCsvCheckController と共通。
  * ・共有：クラスは with sharing。登録・更新（JigyoRegistration）と取込ユーザに見えないレコードの検索（CrossQuery）は without sharing の内部クラスで行う。
  */
@@ -53,7 +53,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
     /**
      * 事業単位の登録（LWC。設計書「32-2」）
      * LWC が事業ごと（1 回の事業数は LWC の定数）に順番に呼び出す。事業ごとに Savepoint を設定し、エラーの事業はその事業だけ取り消す。
-     * @param requestJson CheckRequest の JSON（事業の全行。行の api にコード項目の選択リストの値）
+     * @param requestJson CheckRequest の JSON（事業の全行。行の api にコード項目の登録する値）
      * @return results：List<RegisterResult>（事業ごと。registered＝true は登録済み、false は errors にエラー）
      */
     @AuraEnabled
@@ -491,7 +491,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
                         Jiss_Soudanin_Master__c = soudanin ? person : null,
                         Jiss_Juji_Jigyo_Wariate__c = wariIdByKey.get(ownKey(r, 'jujiNengapi')), // 同じ従事者・従事年月日・時間帯の割当。ない場合は空【要確認 D-25】
                         Jiss_Jimusyo_Hojin__c = hojinKey == null ? null : s.hojinIdByKey.get(hojinKey), // 【要確認 D-23】
-                        Jiss_Zeirisi_Kubun__c = api(r, 'zeirisiKubun'), // 7・8（相談員）は変換表で空（D-59）
+                        Jiss_Zeirisi_Kubun__c = api(r, 'zeirisiKubun'), // 7・8（相談員）は LWC で空（D-59）
                         Jiss_Juji_Jiseki__c = dec(r, 'jujiJiseki'),
                         Jiss_Syakingaku__c = syakingaku,
                         Jiss_Syakin_Syohi_Zeigaku__c = dec(r, 'syakinSyohi'),
@@ -740,7 +740,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
         return v == null ? 0 : v;
     }
 
-    /** コード項目の選択リストの値（LWC で変換済み。空・登録しない値は null） */
+    /** コード項目の登録する値（LWC で作成済み。選択リストはコード。空・登録しない値は null） */
     private static String api(Juj_JigyoCsvCheckController.RowData r, String name) {
         String v = r.api == null ? null : r.api.get(name);
         return String.isBlank(v) ? null : v;

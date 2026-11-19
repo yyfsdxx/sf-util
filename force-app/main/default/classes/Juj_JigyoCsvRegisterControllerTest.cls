@@ -216,7 +216,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
                 row('jisseki', 2, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1200', 'zeirisiKubun' => '1',
                     'jujiJiseki' => '1', 'syakingaku' => '10000', 'syakinGensen' => '1021', 'kotuhigaku' => '500', 'hojinNo' => HOJIN_NO, 'hojinEdaban' => HOJIN_EDABAN
-                }, new Map<String, String>{ 'zeirisiKubun' => '開業税理士（ハ）', 'kozaSitei' => 'true' }),
+                }, new Map<String, String>{ 'zeirisiKubun' => '1', 'kozaSitei' => 'true' }),
                 row('jisseki', 3, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => SODANIN_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '1300', 'syuryoJikoku' => '1700', 'zeirisiKubun' => '7', 'jujiJiseki' => '1'
                 }, null) // 税理士区分 7 は登録しない（api なし）
@@ -311,7 +311,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
                 row('ouboMeisai', 2, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiKanoBi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1700' }, null),
                 row('jisseki', 2, JIGYO_NO, new Map<String, String>{
                     'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1700', 'zeirisiKubun' => '1', 'jujiJiseki' => '1'
-                }, new Map<String, String>{ 'zeirisiKubun' => '開業税理士（ハ）' })
+                }, new Map<String, String>{ 'zeirisiKubun' => '1' })
             }
         );
         List<Juj_JigyoCsvRegisterController.RegisterResult> results = register(new List<Juj_JigyoCsvCheckController.JigyoData>{ data }, USER_JIMUKYOKU);
@@ -354,7 +354,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
                 row('jisseki', 2, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1700', 'zeirisiKubun' => '1', 'jujiJiseki' => '1',
                     'kozaMeigi' => 'ア'.repeat(31) // 30 桁を超える（ファイル内チェックを通らない値で DML エラーを起こす）
-                }, new Map<String, String>{ 'zeirisiKubun' => '開業税理士（ハ）' })
+                }, new Map<String, String>{ 'zeirisiKubun' => '1' })
             }
         );
         Juj_JigyoCsvCheckController.JigyoData good = jigyoData(NEW_JIGYO_NO2, new List<Juj_JigyoCsvCheckController.RowData>{ jigyoRow(3, NEW_JIGYO_NO2) });

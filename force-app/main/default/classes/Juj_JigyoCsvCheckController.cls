@@ -1395,7 +1395,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         public String fileKey; // jigyo／meisai／oubo／ouboMeisai／wariate／jisseki（LWC の FILE_KEY）
         public Integer lineNo; // CSV の行番号（ヘッダ行を 1 行目とする）
         public Map<String, String> data; // 項目名（LWC のレイアウトの name）→ CSV の値
-        public Map<String, String> api; // 登録時のみ：コード項目の名前 → 選択リストの値（LWC のコード変換表で変換。空・登録しない値は含めない）
+        public Map<String, String> api; // 登録時のみ：コード項目の名前 → 登録する値（選択リストはコード、口座指定は true／false。空・登録しない値は含めない）
         // 同じ事業の取込データとの関連（LWC が事業の全行から求める。該当しない行は null）
         public Boolean csvHasOubo; // 応募明細：同じ登録番号の応募がある（No.59）
         public Boolean csvHasOuboMeisai; // 応募：同じ登録番号の応募明細がある（No.50）
