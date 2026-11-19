@@ -135,7 +135,7 @@ insert new List<Juji_Jigyo_Meisai__c>{
 };
 
 // ---------- 8. 従事事業応募・応募明細（9980001：8810001・受付番号 1、応募明細 11/05 9:00～12:00）----------
-Juji_Jigyo_Oubo__c oubo = new Juji_Jigyo_Oubo__c(Oubo_Juji_Jigyo__c = x1Id, Oubo_Juji_Jigyo_No__c = '9980001', Oubo_Jisi_Nendo__c = NENDO,
+Juji_Jigyo_Oubo__c oubo = new Juji_Jigyo_Oubo__c(Oubo_Juji_Jigyo__c = x1Id,
     Oubo_Kaiin__c = kaiin.get('8810001').Id, Oubo_Uketuke_No__c = 1, Oubo_Juji_Keiken__c = '1');
 for (String day : new List<String>{ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' }) oubo.put('Oubo_Juji_Kano_Yobi_Flag_' + day + '__c', '1');
 insert oubo;
