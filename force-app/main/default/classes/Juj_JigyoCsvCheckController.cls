@@ -295,7 +295,8 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (shibuId == null) {
             return null;
         }
-        List<Account> accounts = new CrossQuery().userAccount(shibuId);
+        CrossQuery cross = new CrossQuery();
+        List<Account> accounts = cross.account(shibuId);
         if (accounts.isEmpty()) {
             return null;
         }
@@ -303,7 +304,13 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (String.isNotBlank(a.Jims_sibu_kubun__c) && a.Jims_sibu_kubun__c.startsWith('0')) {
             return a;
         }
-        return a.Jims_Shozoku_Zerisikai__c != null ? a.Jims_Shozoku_Zerisikai__r : null;
+        if (a.Jims_Shozoku_Zerisikai__c == null) {
+            return null;
+        }
+        // 所属税理士会 は Account の自己参照で、子リレーション名も Jims_Shozoku_Zerisikai__r のため、
+        // a.Jims_Shozoku_Zerisikai__r は親の Account ではなく子のリスト（空）になる。親は Id で取得し直す（AG 指摘。sandboxdev で確認）
+        List<Account> kais = cross.account(a.Jims_Shozoku_Zerisikai__c);
+        return kais.isEmpty() ? null : kais[0];
     }
 
     /** 取込ユーザの会の Id（resolveKai の Id） */
@@ -1209,13 +1216,12 @@ public with sharing class Juj_JigyoCsvCheckController {
      * ・共有設定（G-18）が決まるまで：会員・従事事業・事務所・法人（支部ユーザに見えない場合がある）
      */
     private without sharing class CrossQuery {
-        /** 取込ユーザの Account（会の判定。支部ユーザは会の Account が見えない場合がある） */
-        List<Account> userAccount(Id shibuId) {
+        /** 取込ユーザの Account・その会の Account（会の判定。支部ユーザは会の Account が見えない場合がある） */
+        List<Account> account(Id accountId) {
             return [
-                SELECT Id, Jims_Sibu_Code__c, Jims_sibu_kubun__c, Jims_Shozoku_Zerisikai__c,
-                    Jims_Shozoku_Zerisikai__r.Id, Jims_Shozoku_Zerisikai__r.Jims_Sibu_Code__c
+                SELECT Id, Jims_Sibu_Code__c, Jims_sibu_kubun__c, Jims_Shozoku_Zerisikai__c
                 FROM Account
-                WHERE Id = :shibuId
+                WHERE Id = :accountId
                 LIMIT 1
             ];
         }
