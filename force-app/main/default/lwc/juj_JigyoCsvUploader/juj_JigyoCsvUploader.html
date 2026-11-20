@@ -5,15 +5,20 @@
             <!-- 処理中 -->
             <template if:true={isLoading}>
                 <lightning-spinner alternative-text="処理中" size="medium"></lightning-spinner>
+                <!-- 登録の進捗（登録中のみ。スピナーの下に表示） -->
+                <template if:true={hasProgressMessage}>
+                    <div
+                        class="slds-text-heading_small slds-text-align_center"
+                        style="position: absolute; top: 50%; left: 0; right: 0; margin-top: 2.5rem; z-index: 9051; font-weight: bold"
+                    >
+                        {progressMessage}
+                    </div>
+                </template>
             </template>
 
             <!-- 画面タイトル（左側の橙色バーと大きめフォント） -->
             <h1 class="slds-text-heading_medium title-header">ファイル一括登録</h1>
             <div class="slds-border_bottom title-boder"></div>
-            <!-- 登録の進捗（登録中のみ） -->
-            <template if:true={hasProgressMessage}>
-                <div class="slds-m-top_medium slds-p-left_medium slds-text-title_bold">{progressMessage}</div>
-            </template>
 
             <!-- エラーメッセージ（ファイル単位のエラー） -->
             <template if:true={hasHeaderMessages}>

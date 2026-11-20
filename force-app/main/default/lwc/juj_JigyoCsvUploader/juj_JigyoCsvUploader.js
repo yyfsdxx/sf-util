@@ -1759,10 +1759,15 @@ export default class JujJigyoCsvUploader extends LightningElement {
         const registered = [];
         const failed = [];
         const errors = [];
+        // 進捗：事業の件数と、全ファイルの行数（1 事業の登録が終わるごとに更新）
+        const rowCountOf = (g) => FILE_KEYS.reduce((sum, fileKey) => sum + g.files[fileKey].length, 0);
+        const totalRows = groups.reduce((sum, g) => sum + rowCountOf(g), 0);
+        const fmt = (n) => n.toLocaleString('ja-JP');
+        let doneRows = 0;
         try {
             for (let i = 0; i < groups.length; i += REGISTER_JIGYO_PER_CALL) {
                 const chunk = groups.slice(i, i + REGISTER_JIGYO_PER_CALL);
-                this.progressMessage = `登録中です（${i} / ${groups.length} 件）`;
+                this.progressMessage = `登録中です（${fmt(i)} / ${fmt(groups.length)} 件、${fmt(doneRows)} / ${fmt(totalRows)} 行）`;
                 try {
                     // eslint-disable-next-line no-await-in-loop
                     const result = await registerJigyo({ requestJson: JSON.stringify({ jigyoList: chunk.map(toRegisterJigyo) }) });
@@ -1784,6 +1789,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
                         errors.push(createError(KUBUN.REGISTER, first.file, first.lineNo, null, 'WLP029-0031', message));
                     });
                 }
+                doneRows += chunk.reduce((sum, g) => sum + rowCountOf(g), 0);
             }
         } finally {
             this.progressMessage = '';
