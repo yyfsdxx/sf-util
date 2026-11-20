@@ -778,13 +778,13 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 11, // 交通費無・旅費規程 以外は 交通費額・交通費課税区分 必須（入力規則 11・12。D-50）、交通費無 は 交通費額 0・空
+            no: 11, // 交通費無・旅費規程 以外は 交通費額・交通費課税区分 必須（入力規則 11・12。D-50）、交通費無・旅費規程 は 交通費額 0・空（新レイアウト ver0.03）
             refs: ['kotuhiHoho', 'kotuhigaku'],
             run: (d, ctx, L) => {
                 if (!isKotuhiNinni(d)) {
                     return ['kotuhigaku', 'kotuhiKazei'].filter((name) => isEmpty(d[name])).map((name) => ['SYSTEM-5101', L[name]]);
                 }
-                if (d.kotuhiHoho === CODE_NASI && !isZeroOrEmpty(d.kotuhigaku)) {
+                if (!isZeroOrEmpty(d.kotuhigaku)) {
                     return [['SYSTEM-5108', L.kotuhigaku, '0または空']];
                 }
                 return [];
