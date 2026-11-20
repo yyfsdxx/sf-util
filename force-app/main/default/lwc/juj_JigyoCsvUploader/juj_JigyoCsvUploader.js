@@ -1287,6 +1287,29 @@ function groupByJigyo(parsedFiles) {
     return [...groups.values()];
 }
 
+/**
+ * 【計測】処理時間の計測（件数測定用。測定後に削除）
+ * lap(名称) で前回からの経過時間を記録し、print() でコンソールに「【計測】」として出力する
+ */
+function createTimer() {
+    const start = performance.now();
+    let last = start;
+    const laps = [];
+    return {
+        lap(name) {
+            const now = performance.now();
+            laps.push({ 処理: name, 秒: ((now - last) / 1000).toFixed(1) });
+            last = now;
+        },
+        print() {
+            // eslint-disable-next-line no-console
+            console.log(`【計測】合計 ${((performance.now() - start) / 1000).toFixed(1)} 秒`);
+            // eslint-disable-next-line no-console
+            console.table(laps);
+        }
+    };
+}
+
 /** 整理結果をログに出力する（開発用） */
 function outputGroupLog(groups) {
     // eslint-disable-next-line no-console
@@ -1686,6 +1709,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
     }
 
     async runImport() {
+        const timer = createTimer(); // 【計測】件数測定用（測定後に削除）
         if (!this.loginUser) {
             await this.loadLoginUser();
             if (!this.loginUser) {
@@ -1726,8 +1750,10 @@ export default class JujJigyoCsvUploader extends LightningElement {
             }
             parsedFiles = category1.parsedFiles;
         }
+        timer.lap('読込・ファイル内チェック');
         if (screenErrors.length > 0) {
             this.showHeaderMessages(screenErrors);
+            timer.print();
             return;
         }
 
@@ -1737,15 +1763,20 @@ export default class JujJigyoCsvUploader extends LightningElement {
 
         // ③④ 整合性チェック（行単位のエラーはログに出力する）
         const category2Errors = await this.runCategory2(groups, parsedFiles);
+        timer.lap(`整合性チェック（エラー ${category2Errors.length} 件）`);
         outputLog(KUBUN.CATEGORY2, category2Errors);
         if (category2Errors.length > 0) {
             this.showHeaderMessages([getMessage('SYSTEM-6105')]);
             this.showErrorLog(category2Errors);
+            timer.lap('エラー表示');
+            timer.print();
             return;
         }
 
         // ⑤ 事業単位の登録
         await this.runRegister(groups, parsedFiles);
+        timer.lap(`登録（事業 ${groups.length} 件、行 ${parsedFiles.reduce((sum, f) => sum + f.rows.length, 0)} 行）`);
+        timer.print();
     }
 
     /**
