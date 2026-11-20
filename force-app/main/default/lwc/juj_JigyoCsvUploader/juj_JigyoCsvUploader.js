@@ -1109,7 +1109,7 @@ const ROW_CHECKS = {
         {
             no: 85, // 従事事績は 0 より大きい（11/11。D-57）
             refs: ['jujiJiseki'],
-            run: (d, ctx, L) => (Number(d.jujiJiseki) <= 0 ? [['WLP029-0016', L.jujiJiseki, '0.01']] : [])
+            run: (d, ctx, L) => (Number(d.jujiJiseki) <= 0 ? [['SYSTEM-5108', L.jujiJiseki, '0より大きい値']] : [])
         },
         {
             no: 83,
