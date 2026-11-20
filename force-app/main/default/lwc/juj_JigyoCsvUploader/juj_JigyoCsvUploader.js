@@ -1302,10 +1302,10 @@ function createTimer() {
             last = now;
         },
         print() {
+            // console.table は Proxy(Array) と表示されるため、文字列で出力する
+            const lines = laps.map((l) => `  ${l.処理}：${l.秒} 秒`);
             // eslint-disable-next-line no-console
-            console.log(`【計測】合計 ${((performance.now() - start) / 1000).toFixed(1)} 秒`);
-            // eslint-disable-next-line no-console
-            console.table(laps);
+            console.log(`【計測】合計 ${((performance.now() - start) / 1000).toFixed(1)} 秒\n${lines.join('\n')}`);
         }
     };
 }
