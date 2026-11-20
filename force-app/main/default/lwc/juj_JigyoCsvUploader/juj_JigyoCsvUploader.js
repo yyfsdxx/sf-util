@@ -1610,7 +1610,9 @@ export default class JujJigyoCsvUploader extends LightningElement {
         this.headerMessages = [];
         this.errorLog = null;
 
-        const checkboxes = this.template.querySelectorAll('lightning-input[type="checkbox"]');
+        // 画面のチェックは row.isChecked と連動（checked={row.isChecked}）。念のため DOM も外す
+        // （lightning-input の type は属性に出ないため [type="checkbox"] では取得できない。data-id で取得する）
+        const checkboxes = this.template.querySelectorAll('lightning-input[data-id]');
         checkboxes.forEach((checkbox) => {
             checkbox.checked = false;
         });
