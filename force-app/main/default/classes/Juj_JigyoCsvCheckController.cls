@@ -545,7 +545,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
         if (!jigyoIds.isEmpty() && !personIds.isEmpty()) {
 
-            // 従事事業応募明細（No.61）
+            // 従事事業応募明細（No.61）：取込データの従事者に限る（判定は 事業＋従事者＋従事可能日＋時間帯 のため、他の従事者は不要）
             if (!dates.isEmpty()) {
                 for (Juji_Jigyo_Oubo_Meisai__c om : [
                     SELECT
@@ -556,7 +556,11 @@ public with sharing class Juj_JigyoCsvCheckController {
                         Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c,
                         Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c
                     FROM Juji_Jigyo_Oubo_Meisai__c
-                    WHERE Oubo_Meisa_Juji_Jigyo__c IN :jigyoIds AND Oubo_Meisa_Juji_Kano_Nengapi__c IN :dates
+                    WHERE
+                        Oubo_Meisa_Juji_Jigyo__c IN :jigyoIds
+                        AND Oubo_Meisa_Juji_Kano_Nengapi__c IN :dates
+                        AND (Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c IN :personIds
+                        OR Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c IN :personIds)
                 ]) {
                     Id person = personOf(
                         om.Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c,
