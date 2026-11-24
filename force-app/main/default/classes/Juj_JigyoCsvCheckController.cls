@@ -370,6 +370,9 @@ public with sharing class Juj_JigyoCsvCheckController {
         Set<String> oyaNos = new Set<String>();
         Set<Decimal> uketukeNos = new Set<Decimal>();
         Set<Date> dates = new Set<Date>();
+        Set<Date> flaggedDates = new Set<Date>(); // 割当の件数（No.39・72）：明細の実施年月日・割当の従事年月日
+        Set<Date> ouboMeisaiDates = new Set<Date>(); // 応募明細（No.61）：応募明細の従事可能日
+        Set<String> ouboMeisaiTorokuNos = new Set<String>(); // 応募明細（No.61）：応募明細の登録番号
         Set<String> hojinNos = new Set<String>();
         Set<String> csvGinkoCodes = new Set<String>();
         for (Ctx c : contexts) {
@@ -380,6 +383,17 @@ public with sharing class Juj_JigyoCsvCheckController {
             basyoNos.add(c.basyoNo);
             for (RowData r : c.rows(F_JIGYO)) {
                 csvSibuCodes.add(val(r, 'sibuCode'));
+            }
+            // 既存データの取得は、使うファイルの行がある場合だけ、その行のキーで行う（取得行数を抑える）
+            for (RowData r : c.rows(F_MEISAI)) {
+                addIfNotNull(flaggedDates, toDate(val(r, 'jisiNengapi')));
+            }
+            for (RowData r : c.rows(F_WARIATE)) {
+                addIfNotNull(flaggedDates, toDate(val(r, 'jujiNengapi')));
+            }
+            for (RowData r : c.rows(F_OUBO_MEISAI)) {
+                addIfNotNull(ouboMeisaiDates, toDate(val(r, 'jujiKanoBi')));
+                addIfNotBlank(ouboMeisaiTorokuNos, val(r, 'torokuNo'));
             }
             for (List<RowData> rows : c.rowsByFile.values()) {
                 for (RowData r : rows) {
@@ -503,14 +517,14 @@ public with sharing class Juj_JigyoCsvCheckController {
                 meisaiSlotsByJigyo.get(m.Juji_Meisai_Juji_Jigyo__c).put(m.Juji_Meisai_Jisi_Nengapi__c, existingSlots(m));
             }
 
-            // 従事事業割当（No.39・72）：割当フラグ＝1 または 確定フラグ＝1 の件数【要確認 D-44】
-            if (!dates.isEmpty()) {
+            // 従事事業割当（No.39・72）：割当フラグ＝1 または 確定フラグ＝1 の件数【要確認 D-44】。明細・割当の行の日付に限る
+            if (!flaggedDates.isEmpty()) {
                 for (Juji_Jigyo_Wariate__c w : [
                     SELECT Wari_Juji_Jigyo__c, Wari_Juji_Nengapi__c, Wari_Kaisi_Jikoku__c, Wari_Syuryo_Jikoku__c
                     FROM Juji_Jigyo_Wariate__c
                     WHERE
                         Wari_Juji_Jigyo__c IN :jigyoIds
-                        AND Wari_Juji_Nengapi__c IN :dates
+                        AND Wari_Juji_Nengapi__c IN :flaggedDates
                         AND (Wari_Wriate_Flag__c = :FLAG_ON
                         OR Wari_Kakutei_Flag__c = :FLAG_ON)
                 ]) {
@@ -543,10 +557,16 @@ public with sharing class Juj_JigyoCsvCheckController {
                 );
             }
         }
-        if (!jigyoIds.isEmpty() && !personIds.isEmpty()) {
-
-            // 従事事業応募明細（No.61）：取込データの従事者に限る（判定は 事業＋従事者＋従事可能日＋時間帯 のため、他の従事者は不要）
-            if (!dates.isEmpty()) {
+        // 従事事業応募明細（No.61）：応募明細の行の 従事者・従事可能日 に限る（判定は 事業＋従事者＋従事可能日＋時間帯 のため、他は不要）
+        Set<Id> ouboMeisaiPersonIds = new Set<Id>();
+        for (String no : ouboMeisaiTorokuNos) {
+            Id person = personOfNo(no);
+            if (person != null) {
+                ouboMeisaiPersonIds.add(person);
+            }
+        }
+        if (!jigyoIds.isEmpty() && !ouboMeisaiPersonIds.isEmpty()) {
+            if (!ouboMeisaiDates.isEmpty()) {
                 for (Juji_Jigyo_Oubo_Meisai__c om : [
                     SELECT
                         Oubo_Meisa_Juji_Jigyo__c,
@@ -558,9 +578,9 @@ public with sharing class Juj_JigyoCsvCheckController {
                     FROM Juji_Jigyo_Oubo_Meisai__c
                     WHERE
                         Oubo_Meisa_Juji_Jigyo__c IN :jigyoIds
-                        AND Oubo_Meisa_Juji_Kano_Nengapi__c IN :dates
-                        AND (Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c IN :personIds
-                        OR Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c IN :personIds)
+                        AND Oubo_Meisa_Juji_Kano_Nengapi__c IN :ouboMeisaiDates
+                        AND (Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c IN :ouboMeisaiPersonIds
+                        OR Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c IN :ouboMeisaiPersonIds)
                 ]) {
                     Id person = personOf(
                         om.Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c,
@@ -892,7 +912,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (person == null) {
             add(r, 86, 'SYSTEM-7001', X_TOROKU_NO);
         }
-        // No.87 税理士区分 7・8 は登録しないため、相談員の 個人・法人 は相談員マスタを唯一の情報源とする → CSV の 7（個人）・8（法人）と一致すること（11/12。D-59）
+        // No.87 相談員の 個人・法人 は相談員マスタを正とする → CSV の 7（個人）・8（法人）と一致すること（11/12。D-59。11/24 から 7・8 も登録する）
         String zeirisiKubun = val(r, 'zeirisiKubun');
         String kojinHojin = kojinHojinBySoudaninNo.get(val(r, 'torokuNo'));
         if (person != null && ZEIRISI_BY_KOJIN_HOJIN.containsKey(kojinHojin) && ZEIRISI_BY_KOJIN_HOJIN.values().contains(zeirisiKubun)

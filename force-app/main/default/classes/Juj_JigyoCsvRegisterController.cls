@@ -489,7 +489,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
                         Jiss_Soudanin_Master__c = soudanin ? person : null,
                         Jiss_Juji_Jigyo_Wariate__c = wariIdByKey.get(ownKey(r, 'jujiNengapi')), // 同じ従事者・従事年月日・時間帯の割当。ない場合は空【要確認 D-25】
                         Jiss_Jimusyo_Hojin__c = hojinKey == null ? null : s.hojinIdByKey.get(hojinKey), // 【要確認 D-23】
-                        Jiss_Zeirisi_Kubun__c = api(r, 'zeirisiKubun'), // 7・8（相談員）は LWC で空（D-59）
+                        Jiss_Zeirisi_Kubun__c = api(r, 'zeirisiKubun'), // 1～8（7・8 は相談員。11/24 選択リストに追加。D-59）
                         Jiss_Juji_Jiseki__c = dec(r, 'jujiJiseki'),
                         Jiss_Syakingaku__c = syakingaku,
                         Jiss_Syakin_Syohi_Zeigaku__c = dec(r, 'syakinSyohi'),

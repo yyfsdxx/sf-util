@@ -219,7 +219,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
                 }, new Map<String, String>{ 'zeirisiKubun' => '1', 'kozaSitei' => 'true' }),
                 row('jisseki', 3, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => SODANIN_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '1300', 'syuryoJikoku' => '1700', 'zeirisiKubun' => '7', 'jujiJiseki' => '1'
-                }, null) // 税理士区分 7 は登録しない（api なし）
+                }, new Map<String, String>{ 'zeirisiKubun' => '7' }) // 税理士区分 7（相談員）も登録する（11/24）
             }
         );
         List<Juj_JigyoCsvRegisterController.RegisterResult> results = register(new List<Juj_JigyoCsvCheckController.JigyoData>{ data }, USER_JIMUKYOKU);
@@ -297,7 +297,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
         Assert.isTrue(jisseki.get('kaiin').Jiss_Furikomigaku__c == 9479, '振込額 省略時は計算（10000 － 1021 ＋ 500）');
         Assert.isTrue(jisseki.get('kaiin').Jiss_Tyosei_Kingaku__c == 0, '調整金額 省略時 0');
         Assert.isTrue(jisseki.get('kaiin').Jiss_Koza_Sitei__c, '口座指定');
-        Assert.isNull(jisseki.get('soudanin').Jiss_Zeirisi_Kubun__c, '税理士区分 7 は空');
+        Assert.areEqual('7', jisseki.get('soudanin').Jiss_Zeirisi_Kubun__c, '税理士区分 7（相談員）');
         Assert.isNull(jisseki.get('soudanin').Jiss_Juji_Jigyo_Wariate__c, '割当なし');
     }
 
