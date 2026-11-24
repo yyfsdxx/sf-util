@@ -35,6 +35,7 @@
     <tr><td>1 日の人数</td><td><input id="p" type="number" min="1" max="100"></td><td class="note">募集人数・1 日の割当・実績の行数</td></tr>
     <tr><td>1 人の従事日数</td><td><input id="k" type="number" min="1" max="120"></td><td class="note">連続する日に従事。応募の人数＝ceil(実施日数÷従事日数)×1 日の人数</td></tr>
     <tr><td>応募明細の追加日数</td><td><input id="e" type="number" min="0" max="120"></td><td class="note">従事日の後ろに追加する従事可能日（実施日の範囲内）</td></tr>
+    <tr><td>1 日の時間帯数</td><td><select id="t"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></td><td class="note">9:00～17:00 を等分（各時間帯 1 日の人数、募集人数＝人数×時間帯数）。応募明細・割当・実績は 1 人 1 日 時間帯数 行。2 以上はフォルダ名に _T時間帯数</td></tr>
     <tr><td>名前</td><td><input id="name" type="text"></td><td class="note">フォルダ名 vol_名前</td></tr>
 </table>
 <button id="volBtn">フォルダに作成</button><span id="volStatus" class="note"></span>
@@ -145,16 +146,25 @@ function volDates(d) {
 }
 
 /** 件数測定の行 → { rows: { fileKey: [row] }, members } */
-function buildVolume(n, d, p, k, e) {
+/** 9:00～17:00 を t 等分した時間帯 [[開始 HHmm, 終了 HHmm]]（t は 1～4） */
+function slotTimes(t) {
+    const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}`;
+    const width = Math.floor(480 / t);
+    return Array.from({ length: t }, (_, i) => [hhmm(540 + i * width), hhmm(540 + (i + 1) * width)]);
+}
+
+function buildVolume(n, d, p, k, e, t = 1) {
     const rows = Object.fromEntries(FILES.map(([key]) => [key, []]));
+    const slots = slotTimes(t);
+    const jikantai = t === 1 ? '' : slots.map(([s, x]) => `${s}-${x}:${p}`).join(';');
     const numbers = memberNumbers();
     const blocks = Math.ceil(d / k);
     const dates = volDates(d);
     for (let j = 0; j < n; j++) {
         const common = { jigyoNo: String(VOL.JIGYO_NO_START + j), basyoNo: VOL.BASYO_NO, nendo: VOL.NENDO };
         rows.jigyo.push({ ...BASE.jigyo, ...common, jigyoName: `件数測定 事業${j + 1}`, sibuCode: VOL.SIBU_CODE });
-        dates.forEach((day) => rows.meisai.push({ ...BASE.meisai, ...common, jisiNengapi: day, bosyuNinzu: String(p),
-            kaisiJikoku: '0900', syuryoJikoku: '1700', jisiJikantai: '' }));
+        dates.forEach((day) => rows.meisai.push({ ...BASE.meisai, ...common, jisiNengapi: day, bosyuNinzu: String(p * t),
+            kaisiJikoku: '0900', syuryoJikoku: '1700', jisiJikantai: jikantai }));
         let uketuke = 0;
         for (let b = 0; b < blocks; b++) {
             const workEnd = Math.min((b + 1) * k, d);
@@ -164,11 +174,13 @@ function buildVolume(n, d, p, k, e) {
                 uketuke++;
                 rows.oubo.push({ ...BASE.oubo, ...common, torokuNo: no, uketukeNo: String(uketuke) });
                 for (let i = b * k; i < kanoEnd; i++) {
-                    rows.ouboMeisai.push({ ...BASE.ouboMeisai, ...common, torokuNo: no, jujiKanoBi: dates[i] });
+                    slots.forEach(([s, x]) => rows.ouboMeisai.push({ ...BASE.ouboMeisai, ...common, torokuNo: no, jujiKanoBi: dates[i], kaisiJikoku: s, syuryoJikoku: x }));
                 }
                 for (let i = b * k; i < workEnd; i++) {
-                    rows.wariate.push({ ...BASE.wariate, ...common, torokuNo: no, jujiNengapi: dates[i], wariFlag: '0', kakuteiFlag: '1', jujiFlag: '1' });
-                    rows.jisseki.push({ ...BASE.jisseki, ...common, torokuNo: no, jujiNengapi: dates[i], ginkoCode: VOL.GINKO_CODE, sitenCode: VOL.SITEN_CODE });
+                    slots.forEach(([s, x]) => {
+                        rows.wariate.push({ ...BASE.wariate, ...common, torokuNo: no, jujiNengapi: dates[i], kaisiJikoku: s, syuryoJikoku: x, wariFlag: '0', kakuteiFlag: '1', jujiFlag: '1' });
+                        rows.jisseki.push({ ...BASE.jisseki, ...common, torokuNo: no, jujiNengapi: dates[i], kaisiJikoku: s, syuryoJikoku: x, ginkoCode: VOL.GINKO_CODE, sitenCode: VOL.SITEN_CODE });
+                    });
                 }
             }
         }
@@ -177,14 +189,15 @@ function buildVolume(n, d, p, k, e) {
 }
 
 /** 件数測定のファイル → { files: [{ path, text, encoding }], summary } */
-function volumeFiles(name, n, d, p, k, e) {
-    const { rows, members } = buildVolume(n, d, p, k, e);
+function volumeFiles(name, n, d, p, k, e, t = 1) {
+    const { rows, members } = buildVolume(n, d, p, k, e, t);
     const folder = `vol_${name}`;
     const files = FILES.map(([key, fileName]) => ({ path: `${folder}/${fileName}`, text: csvText([header(key), ...rows[key].map((r) => toLine(key, r))]) }));
     const counts = FILES.map(([key]) => `${key} ${rows[key].length.toLocaleString()}`).join('、');
     const total = FILES.reduce((sum, [key]) => sum + rows[key].length, 0);
     const summary = `# 件数測定データ ${folder}\n\n`
-        + `- パラメータ：事業 ${n}、実施日 ${d} 日、1 日 ${p} 人、1 人 ${k} 日従事、応募明細 ＋${e} 日\n`
+        + `- パラメータ：事業 ${n}、実施日 ${d} 日、1 日 ${p} 人、1 人 ${k} 日従事、応募明細 ＋${e} 日`
+        + (t > 1 ? `、1 日 ${t} 時間帯（${slotTimes(t).map(([s, x]) => `${s}-${x}`).join('・')}）` : '') + '\n'
         + `- 行数：${counts}（合計 ${total.toLocaleString()}）\n`
         + `- 必要な会員数：${members.toLocaleString()}（juj_csv_vol_setup.apex の MEMBERS 以上）\n`
         + `- 従事事業No.：${VOL.JIGYO_NO_START}～${VOL.JIGYO_NO_START + n - 1}\n`;
@@ -296,18 +309,24 @@ async function save(files, status, links, label) {
 if (typeof document !== 'undefined') {
     const $ = (id) => document.getElementById(id);
     const fields = ['n', 'd', 'p', 'k', 'e'];
+    const slotSuffix = () => (parseInt($('t').value, 10) > 1 ? `_T${$('t').value}` : '');
     const applyPreset = () => {
         const v = $('preset').value;
         if (!v) return;
         PRESETS[v].forEach((x, i) => { $(fields[i]).value = x; });
-        $('name').value = v;
+        $('name').value = v + slotSuffix();
     };
     $('preset').addEventListener('change', applyPreset);
+    $('t').addEventListener('change', () => {
+        const base = $('name').value.replace(/_T\d$/, '');
+        $('name').value = base + slotSuffix();
+    });
     fields.forEach((f) => $(f).addEventListener('input', () => { $('preset').value = ''; }));
     applyPreset();
 
     $('volBtn').addEventListener('click', async () => {
         const [n, d, p, k, e] = fields.map((f) => parseInt($(f).value, 10));
+        const t = parseInt($('t').value, 10);
         const name = ($('name').value || 'custom').trim();
         const status = $('volStatus');
         status.className = 'note';
@@ -322,7 +341,7 @@ if (typeof document !== 'undefined') {
             status.textContent = `　${error}`;
             return;
         }
-        const { files, summary } = volumeFiles(name, n, d, p, k, e);
+        const { files, summary } = volumeFiles(name, n, d, p, k, e, t);
         $('volSummary').textContent = summary;
         await save(files, status, $('volLinks'), `vol_${name}`);
     });
