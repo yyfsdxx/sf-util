@@ -82,7 +82,7 @@ public with sharing class Juj_JigyoCsvCheckController {
     private static final String JIKANTAI_DEFAULT = 'DEFAULT:'; // LWC：明細に時間帯がない（従事場所マスタの時間を使う）
     // No.87 相談員マスタ.個人法人区分 → CSV の税理士区分（現行 M_相談員 の 個人法人区分 も 7:個人・8:法人）
     private static final Map<String, String> ZEIRISI_BY_KOJIN_HOJIN = new Map<String, String>{ '個人' => '7', '法人' => '8' };
-    private static final Map<String, String> ZEIRISI_LABEL = new Map<String, String>{ '7' => '7（非会員（個人））', '8' => '8（非会員（法人））' };
+    private static final Map<String, String> ZEIRISI_LABEL = new Map<String, String>{ '7' => '7（非会員個人）', '8' => '8（非会員法人）' };
     private static final String X_GINKO_CODE = '謝金振込先銀行コード';
     private static final String X_SITEN_CODE = '謝金振込先支店コード';
     private static final String X_JISI_NENGAPI = '実施年月日';
