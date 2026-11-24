@@ -1339,10 +1339,12 @@ function outputGroupLog(groups) {
  * ・LWC：取込データの行どうしの関連（ファイル・行・事業をまたぐ検索）。他の事業の取込データとの重複はここでエラーにする。
  *   同じ事業の行の関連（応募・明細・実績の有無、募集人数、割当の件数）も LWC で求め、既存データと合わせて判定するため Apex に渡す。
  * ・Apex：既存データ（DB）との関連。同じ事業の行の関連は LWC が求めた値（行・事業に付けて渡す。toCategory2Jigyo）を使い、
- *   Apex の中では行どうしを検索しない。行を CATEGORY2_BATCH_ROWS 行ずつ順番に呼び出す（読み取りのみ。事業の途中で分かれる場合がある）。
+ *   Apex の中では行どうしを検索しない。行を CATEGORY2_BATCH_ROWS 行・CATEGORY2_BATCH_JIGYO 事業ずつ順番に呼び出す（読み取りのみ。事業の途中で分かれる場合がある）。
  * ・Apex のエラーは { fileKey, lineNo, checkNo, messageId, x, y, z } で受け取り、文言はこのファイルのメッセージで作る。
  */
 const CATEGORY2_BATCH_ROWS = 2000; // 1 回の Apex 呼出しの行数（6 ファイルの合計）【要確認 F-7】
+// 1 回の Apex 呼出しの事業数。既存データは事業ごとに取得するため、事業が多いと取得行数（上限 50,000）が増える（「44」）【要確認 F-7】
+const CATEGORY2_BATCH_JIGYO = 50;
 
 // 取込データの従事事業の応募時入力項目フラグ（Apex No.49～54）
 const OUBO_FLAG_ITEMS = ['hisuYobi', 'hisuKanoHi', 'hisuKiboNisu', 'hisuSkill', 'niniSkill', 'niniSkillToki', 'niniTyosyo', 'niniSodan'];
@@ -1450,8 +1452,11 @@ function toCategory2Jigyo(g) {
     return { header, rows };
 }
 
-/** Apex に渡すリクエスト（JSON 文字列）を CATEGORY2_BATCH_ROWS 行ずつ作る。行が多い事業は複数のリクエストに分ける */
-function toCategory2Requests(groups, batchRows = CATEGORY2_BATCH_ROWS) {
+/**
+ * Apex に渡すリクエスト（JSON 文字列）を CATEGORY2_BATCH_ROWS 行・CATEGORY2_BATCH_JIGYO 事業ずつ作る。
+ * 行が多い事業は複数のリクエストに分ける
+ */
+function toCategory2Requests(groups, batchRows = CATEGORY2_BATCH_ROWS, batchJigyo = CATEGORY2_BATCH_JIGYO) {
     const requests = [];
     let jigyoList = [];
     let count = 0;
@@ -1464,6 +1469,9 @@ function toCategory2Requests(groups, batchRows = CATEGORY2_BATCH_ROWS) {
     };
     groups.forEach((g) => {
         const { header, rows } = toCategory2Jigyo(g);
+        if (jigyoList.length >= batchJigyo) {
+            flush();
+        }
         for (let i = 0; i < rows.length; ) {
             const take = Math.min(batchRows - count, rows.length - i);
             jigyoList.push({ ...header, rows: rows.slice(i, i + take) });
@@ -1497,12 +1505,42 @@ function fromApexError(e, filesByKey, kubun = KUBUN.CATEGORY2) {
 // ============================================================
 /**
  * 事業単位の登録（設計書「32-2」）。チェック（区分 1・2）でエラーが 0 件の場合のみ行う。
- * ・事業を REGISTER_JIGYO_PER_CALL 件ずつ Apex（registerJigyo）に渡し、順番に呼び出す。Apex は事業ごとに Savepoint を設定し、
+ * ・事業を行数でまとめて Apex（registerJigyo）に渡し、順番に呼び出す（toRegisterPacks）。Apex は事業ごとに Savepoint を設定し、
  *   エラーの事業だけ取り消す（1 事業＝1 トランザクション相当。一部の事業の失敗を許容する。F-2）。
+ *   1 回の呼出しは 1 トランザクションのため、ガバナ制限（DML 文 150・SOQL 100 等）はまとめた事業の合計で数える。
+ *   ガバナ制限のエラーはその呼出しの事業がすべて未登録になる（「44」）。
  * ・登録のエラーはチェックのエラーと同じ形で集め、登録結果（登録済み・未登録の事業）と合わせてエラーログに出力する（F-3）。
  * ・失敗した事業の再取込：登録済みの事業を CSV から削除して取り込み直す（11/12 本人）。
  */
-const REGISTER_JIGYO_PER_CALL = 1; // 1 回の Apex 呼出しで登録する事業数（暫定 1。1 事業の件数が少なければまとめてよい。F-2）【要確認 A-1・F-7】
+// 1 回の Apex 呼出しにまとめる上限（「44」。小さい事業が多い取込で呼出しの往復を減らす）【要確認 A-1・F-7】
+// ・行数：6 ファイルの行の合計。これを超える事業は 1 事業だけで呼び出す
+// ・事業数：DML 文（1 事業 最大 9）・SOQL（実績のトリガ等で 1 事業 約 3）の合計を抑える
+const REGISTER_ROWS_PER_CALL = 2000;
+const REGISTER_JIGYO_PER_CALL = 10;
+
+/** 6 ファイルの行の合計 */
+const rowCountOf = (g) => FILE_KEYS.reduce((sum, fileKey) => sum + g.files[fileKey].length, 0);
+
+/** 登録の呼出し単位にまとめる（事業の順番のまま。REGISTER_ROWS_PER_CALL 行・REGISTER_JIGYO_PER_CALL 事業まで） */
+function toRegisterPacks(groups, maxRows = REGISTER_ROWS_PER_CALL, maxJigyo = REGISTER_JIGYO_PER_CALL) {
+    const packs = [];
+    let pack = [];
+    let rows = 0;
+    groups.forEach((g) => {
+        const n = rowCountOf(g);
+        if (pack.length > 0 && (rows + n > maxRows || pack.length >= maxJigyo)) {
+            packs.push(pack);
+            pack = [];
+            rows = 0;
+        }
+        pack.push(g);
+        rows += n;
+    });
+    if (pack.length > 0) {
+        packs.push(pack);
+    }
+    return packs;
+}
 
 /** コード変換表の値をそのまま渡すコード項目（選択リストではない項目。口座指定＝チェックボックス）。それ以外はコードをそのまま渡す */
 const NON_PICKLIST_CODES = new Set(['kozaSitei']);
@@ -1780,7 +1818,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
     }
 
     /**
-     * 事業単位の登録（「32-2」）。事業を REGISTER_JIGYO_PER_CALL 件ずつ順番に Apex に渡す（並列にしない。F-7）
+     * 事業単位の登録（「32-2」）。事業を行数でまとめて順番に Apex に渡す（toRegisterPacks。並列にしない。F-7）
      * ・すべて登録済み：完了メッセージを表示し、画面を初期表示の状態に戻す
      * ・未登録の事業あり：WLP029-0032 を表示し、エラーログ（登録結果＋エラー）をポップアップで知らせる
      */
@@ -1790,15 +1828,14 @@ export default class JujJigyoCsvUploader extends LightningElement {
         const registered = [];
         const failed = [];
         const errors = [];
-        // 進捗：事業の件数と、全ファイルの行数（1 事業の登録が終わるごとに更新）
-        const rowCountOf = (g) => FILE_KEYS.reduce((sum, fileKey) => sum + g.files[fileKey].length, 0);
+        // 進捗：事業の件数と、全ファイルの行数（1 回の呼出しが終わるごとに更新）
         const totalRows = groups.reduce((sum, g) => sum + rowCountOf(g), 0);
         const fmt = (n) => n.toLocaleString('ja-JP');
+        let doneJigyo = 0;
         let doneRows = 0;
         try {
-            for (let i = 0; i < groups.length; i += REGISTER_JIGYO_PER_CALL) {
-                const chunk = groups.slice(i, i + REGISTER_JIGYO_PER_CALL);
-                this.progressMessage = `登録中です（${fmt(i)} / ${fmt(groups.length)} 件、${fmt(doneRows)} / ${fmt(totalRows)} 行）`;
+            for (const chunk of toRegisterPacks(groups)) {
+                this.progressMessage = `登録中です（${fmt(doneJigyo)} / ${fmt(groups.length)} 件、${fmt(doneRows)} / ${fmt(totalRows)} 行）`;
                 try {
                     // eslint-disable-next-line no-await-in-loop
                     const result = await registerJigyo({ requestJson: JSON.stringify({ jigyoList: chunk.map(toRegisterJigyo) }) });
@@ -1820,6 +1857,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
                         errors.push(createError(KUBUN.REGISTER, first.file, first.lineNo, null, 'WLP029-0031', message));
                     });
                 }
+                doneJigyo += chunk.length;
                 doneRows += chunk.reduce((sum, g) => sum + rowCountOf(g), 0);
             }
         } finally {
