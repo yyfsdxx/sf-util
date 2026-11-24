@@ -1595,6 +1595,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
     isLoading = false;
     // 画面上部のエラーメッセージ（ファイル単位のエラー）
     headerMessages = [];
+    successMessage = ''; // 登録成功のメッセージ（画面頭部。次の操作まで表示）
     // 取込ユーザ（ユーザ種別・支部コード）。共通部品 Juj_CommonController.getLoginUserInfo から取得（コントローラで変換）
     loginUser;
     // 選択したファイル（行の id → File）
@@ -1669,6 +1670,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
         });
         this.selectedFiles = {};
         this.headerMessages = [];
+        this.successMessage = '';
         this.errorLog = null;
 
         // 画面のチェックは row.isChecked と連動（checked={row.isChecked}）。念のため DOM も外す
@@ -1691,6 +1693,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
     // 登録ボタン：ファイル単位のチェック（No.1～3）の後、確認ダイアログを表示する
     handleRegisterClick() {
         this.headerMessages = [];
+        this.successMessage = '';
         this.errorLog = null;
         const errors = this.checkSelectedFiles();
         if (errors.length > 0) {
@@ -1866,10 +1869,11 @@ export default class JujJigyoCsvUploader extends LightningElement {
 
         outputLog(KUBUN.REGISTER, errors);
         if (failed.length === 0) {
-            this.dispatchEvent(
-                new ShowToastEvent({ title: getMessage('WLP029-0033', String(registered.length)), variant: 'success' })
-            );
+            const message = getMessage('WLP029-0033', String(registered.length));
+            this.dispatchEvent(new ShowToastEvent({ title: message, variant: 'success' }));
             this.handleClear();
+            // トーストは数秒で消えるため、画面頭部にも表示する（次の操作まで残す）
+            this.successMessage = message;
             return;
         }
         this.showHeaderMessages([getMessage('WLP029-0032', String(registered.length), String(failed.length))]);
@@ -1919,6 +1923,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
 
     clearErrors() {
         this.headerMessages = [];
+        this.successMessage = '';
         this.errorLog = null;
         this.isErrorModalOpen = false;
     }

@@ -20,6 +20,15 @@
             <h1 class="slds-text-heading_medium title-header">ファイル一括登録</h1>
             <div class="slds-border_bottom title-boder"></div>
 
+            <!-- 登録成功のメッセージ（全事業 登録済み。次の操作まで表示） -->
+            <template if:true={successMessage}>
+                <div class="slds-text-color_success slds-m-top_medium slds-p-left_medium">
+                    <ul class="slds-list_dotted">
+                        <li>{successMessage}</li>
+                    </ul>
+                </div>
+            </template>
+
             <!-- エラーメッセージ（ファイル単位のエラー） -->
             <template if:true={hasHeaderMessages}>
                 <div class="slds-text-color_error slds-m-top_medium slds-p-left_medium">
