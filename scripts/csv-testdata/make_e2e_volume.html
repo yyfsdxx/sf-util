@@ -29,7 +29,7 @@
     従事事業No. 9970001 から連続、従事場所 C000000081・支部 981・実施年度 2026、実施日は 2026/12/01 から連続、登録番号は 8830000 から連続（末尾 9 を除く）。
 </p>
 <table class="form">
-    <tr><td>プリセット</td><td><select id="preset"><option value="">（手入力）</option><option value="S">S：事業 20（約 6 千行）</option><option value="M">M：事業 100（約 3 万行）</option><option value="L" selected>L：事業 310（約 9 万行）</option><option value="1J3000">1J3000：1 事業 約 3 千行（1 事業の上限確認）</option><option value="1J6000">1J6000：1 事業 約 6 千行（1 事業の上限確認）</option><option value="300J10">300J10：事業 300 × 10 行（小さい事業が多い）</option><option value="20J6000">20J6000：事業 20 × 約 6 千行（約 12 万行。約 5 分）</option></select></td></tr>
+    <tr><td>プリセット</td><td><select id="preset"><option value="">（手入力）</option><option value="S">S：事業 20（約 6 千行）</option><option value="M">M：事業 100（約 3 万行）</option><option value="L" selected>L：事業 310（約 9 万行）</option><option value="1J3000">1J3000：1 事業 約 3 千行（1 事業の上限確認）</option><option value="1J6000">1J6000：1 事業 約 6 千行（1 事業の上限確認）</option><option value="300J10">300J10：事業 300 × 10 行（小さい事業が多い）</option><option value="10J6000">10J6000：事業 10 × 約 6 千行（約 6 万行。sandbox 200 MB に収まる規模）</option><option value="20J6000">20J6000：事業 20 × 約 6 千行（約 12 万行。約 5 分）</option></select></td></tr>
     <tr><td>事業数</td><td><input id="n" type="number" min="1" max="9999"></td><td class="note">1～9,999（従事事業No. 9970001～）</td></tr>
     <tr><td>実施日数（1 事業）</td><td><input id="d" type="number" min="1" max="120"></td><td class="note">明細の行数（1 事業）</td></tr>
     <tr><td>1 日の人数</td><td><input id="p" type="number" min="1" max="100"></td><td class="note">募集人数・1 日の割当・実績の行数</td></tr>
@@ -126,7 +126,7 @@ const csvText = (lines) => lines.join('\r\n') + '\r\n';
 
 // ===== 件数測定（make_volume.py と同じ） =====
 const VOL = { NENDO: '2026', JIGYO_NO_START: 9970001, BASYO_NO: 'C000000081', SIBU_CODE: '981', GINKO_CODE: '9801', SITEN_CODE: '981' };
-const PRESETS = { S: [20, 15, 5, 3, 1], M: [100, 15, 5, 3, 1], L: [310, 15, 5, 3, 1], '1J3000': [1, 30, 27, 3, 1], '1J6000': [1, 30, 55, 3, 1], '300J10': [300, 2, 1, 2, 0], '20J6000': [20, 30, 55, 3, 1] }; // 事業数・実施日数・1 日の人数・1 人の従事日数・応募明細の追加日数
+const PRESETS = { S: [20, 15, 5, 3, 1], M: [100, 15, 5, 3, 1], L: [310, 15, 5, 3, 1], '1J3000': [1, 30, 27, 3, 1], '1J6000': [1, 30, 55, 3, 1], '300J10': [300, 2, 1, 2, 0], '10J6000': [10, 30, 55, 3, 1], '20J6000': [20, 30, 55, 3, 1] }; // 事業数・実施日数・1 日の人数・1 人の従事日数・応募明細の追加日数
 const MEMBER_POOL = 18000; // 登録番号 8830000～8849999 のうち末尾 9 以外
 
 function* memberNumbers() {
