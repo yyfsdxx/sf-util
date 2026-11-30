@@ -129,13 +129,46 @@
                                 <div class="slds-col slds-grid slds-vertical-align-center slds-gutters_xx-small">
                                     <div class="slds-col slds-size_4-of-12">
                                         <!-- 入力すると従事場所No. の候補を表示する（JUJ080 と同じ。選択は任意） -->
-                                        <c-juj_-basyo-no-combobox
-                                            label={labels.jujiBasyoNo}
-                                            value={key.jujiBasyoNo}
-                                            data-field="jujiBasyoNo"
-                                            oncommit={handleKeyBlur}
-                                            disabled={isInputDisabled}
-                                        ></c-juj_-basyo-no-combobox>
+                                        <div class="slds-combobox_container">
+                                            <div class={basyoComboboxClass}>
+                                                <div class="slds-combobox__form-element" style="position: relative" role="none">
+                                                    <lightning-input
+                                                        type="text"
+                                                        variant="label-hidden"
+                                                        value={key.jujiBasyoNo}
+                                                        data-field="jujiBasyoNo"
+                                                        autocomplete="off"
+                                                        onchange={handleBasyoInput}
+                                                        onfocus={handleBasyoFocus}
+                                                        onblur={handleBasyoBlur}
+                                                        onkeydown={handleBasyoKeyDown}
+                                                        disabled={isInputDisabled}
+                                                    ></lightning-input>
+                                                    <span style="position: absolute; top: 1rem; right: 0.75rem; transform: translateY(-50%); line-height: 0; pointer-events: none">
+                                                        <lightning-icon icon-name="utility:search" size="x-small" alternative-text="検索"></lightning-icon>
+                                                    </span>
+                                                </div>
+                                                <template if:true={isBasyoOptionsOpen}>
+                                                    <div class="slds-dropdown slds-dropdown_length-with-icon-7 slds-dropdown_fluid" style="min-width: 16rem" role="listbox" onmousedown={handleBasyoDropdownMouseDown}>
+                                                        <ul class="slds-listbox slds-listbox_vertical" role="presentation">
+                                                            <template for:each={basyoOptionItems} for:item="option">
+                                                                <li key={option.id} role="presentation" class="slds-listbox__item">
+                                                                    <div class={option.className} role="option" aria-selected={option.isActive} data-index={option.index} onclick={handleBasyoOptionClick}>
+                                                                        <span class="slds-media__figure slds-listbox__option-icon">
+                                                                            <lightning-icon icon-name="standard:location" size="small" alternative-text="従事場所"></lightning-icon>
+                                                                        </span>
+                                                                        <span class="slds-media__body">
+                                                                            <span class="slds-listbox__option-text slds-listbox__option-text_entity">{option.basyoNo}</span>
+                                                                            <span class="slds-listbox__option-meta slds-listbox__option-meta_entity">{option.basyoName}</span>
+                                                                        </span>
+                                                                    </div>
+                                                                </li>
+                                                            </template>
+                                                        </ul>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
                                     </div>
                                     <!-- 従事事業基本情報から遷移した場合は非活性 -->
                                     <div class="slds-col slds-grow-none">

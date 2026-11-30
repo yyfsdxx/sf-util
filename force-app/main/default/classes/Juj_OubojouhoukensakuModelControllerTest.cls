@@ -276,4 +276,45 @@ private class Juj_OubojouhoukensakuModelControllerTest {
             Assert.areEqual('相談員番号(From)は相談員番号(To)以下の値を入力してください。', e.getMessage());
         }
     }
+
+    // ==================== searchBasyo（従事場所No. の候補）====================
+    // 前方一致・従事場所No. の昇順。前後の空白は除く
+    @IsTest
+    static void searchBasyo_prefix_sorted() {
+        insert new List<Juji_Basyo_Master__c>{
+            new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = '8000000002', JujM_Juji_Basyo_Name__c = '候補2', JujM_Sibu_Code__c = '001'),
+            new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = '8000000001', JujM_Juji_Basyo_Name__c = '候補1', JujM_Sibu_Code__c = '001'),
+            new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = '8100000001', JujM_Juji_Basyo_Name__c = '対象外', JujM_Sibu_Code__c = '001')
+        };
+        List<Map<String, Object>> options = Juj_OubojouhoukensakuModelController.searchBasyo(' 80 ');
+        Assert.areEqual(2, options.size());
+        Assert.areEqual('8000000001', options[0].get('basyoNo'));
+        Assert.areEqual('候補1', options[0].get('basyoName'));
+        Assert.isNotNull(options[0].get('id'));
+        Assert.areEqual('8000000002', options[1].get('basyoNo'));
+    }
+
+    // 未入力は検索しない。LIKE の特殊文字は通常の文字として検索する（全件ヒットしない）
+    @IsTest
+    static void searchBasyo_blankOrWildcard_empty() {
+        Assert.areEqual(0, Juj_OubojouhoukensakuModelController.searchBasyo('').size());
+        Assert.areEqual(0, Juj_OubojouhoukensakuModelController.searchBasyo(null).size());
+        Assert.areEqual(0, Juj_OubojouhoukensakuModelController.searchBasyo('%').size());
+        Assert.areEqual(0, Juj_OubojouhoukensakuModelController.searchBasyo('_').size());
+    }
+
+    // 最大件数
+    @IsTest
+    static void searchBasyo_maxRows() {
+        List<Juji_Basyo_Master__c> basyos = new List<Juji_Basyo_Master__c>();
+        for (Integer i = 0; i < Juj_OubojouhoukensakuModelController.BASYO_OPTION_MAX + 5; i++) {
+            basyos.add(new Juji_Basyo_Master__c(
+                JujM_Juji_Basyo_No__c = '9' + String.valueOf(i).leftPad(9, '0'),
+                JujM_Juji_Basyo_Name__c = '候補',
+                JujM_Sibu_Code__c = '001'
+            ));
+        }
+        insert basyos;
+        Assert.areEqual(Juj_OubojouhoukensakuModelController.BASYO_OPTION_MAX, Juj_OubojouhoukensakuModelController.searchBasyo('9').size());
+    }
 }

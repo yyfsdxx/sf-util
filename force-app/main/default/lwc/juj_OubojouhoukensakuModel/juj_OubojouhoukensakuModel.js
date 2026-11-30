@@ -15,6 +15,7 @@ import getHanyouMasterTaisyoNendo from '@salesforce/apex/Juj_CommonController.ge
 
 import search from '@salesforce/apex/Juj_OubojouhoukensakuModelController.search';
 import getJigyo from '@salesforce/apex/Juj_OubojouhoukensakuModelController.getJigyo';
+import searchBasyo from '@salesforce/apex/Juj_OubojouhoukensakuModelController.searchBasyo';
 import getName from '@salesforce/apex/Juj_OubojouhoukensakuModelController.getName';
 
 // メッセージ【要確認 QA-20】
@@ -93,6 +94,7 @@ const SUB_SODANIN = 'JUJ150'; // 相談員情報検索
 
 // 検索子画面の戻り値は数値の場合もあるため文字列にする
 const toText = (value) => (value == null ? '' : String(value));
+const BASYO_SEARCH_DELAY_MS = 300; // 従事場所No. の入力が止まってから候補を検索するまでの待ち時間（JUJ080 と同じ）
 
 const emptyKey = () => ({ jujiJigyoNo: '', jujiBasyoNo: '', jisiNendo: '' });
 
@@ -166,6 +168,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     }
 
     disconnectedCallback() {
+        clearTimeout(this.basyoSearchTimer);
         this.unlockPageScroll();
     }
 
@@ -222,6 +225,135 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
             this.clearNendoError();
         }
         this.onKeyChanged();
+    }
+
+    // ========== 従事場所No. の候補表示（JUJ080 と同じ） ==========
+    // 入力すると従事場所No. の前方一致で候補（従事場所No.・従事場所名）を項目の下に表示する（見た目は SLDS の Lookup と同じ）。
+    // 候補の選択は任意（値はテキストのまま）。選択した場合はフォーカスアウトと同じ処理を行う。
+    basyoOptions = []; // 候補 [{ id, basyoNo, basyoName }]
+    isBasyoOptionsOpen = false;
+    basyoActiveIndex = -1; // キー操作で選択中の候補
+    basyoHasFocus = false;
+    basyoSearchTimer;
+    basyoSearchSeq = 0; // 古い検索結果で上書きしないための連番
+    basyoSkipBlur = false; // 候補の選択で処理済みの場合、直後のフォーカスアウトでは処理しない
+
+    get basyoComboboxClass() {
+        return `slds-combobox slds-dropdown-trigger slds-dropdown-trigger_click${this.isBasyoOptionsOpen ? ' slds-is-open' : ''}`;
+    }
+
+    get basyoOptionItems() {
+        return this.basyoOptions.map((option, index) => {
+            const isActive = index === this.basyoActiveIndex;
+            return {
+                ...option,
+                index,
+                isActive: String(isActive),
+                className:
+                    'slds-media slds-listbox__option slds-listbox__option_entity slds-listbox__option_has-meta' +
+                    (isActive ? ' slds-has-focus' : '')
+            };
+        });
+    }
+
+    // 入力が止まってから検索する
+    handleBasyoInput(event) {
+        this.basyoSkipBlur = false;
+        clearTimeout(this.basyoSearchTimer);
+        const term = (event.detail.value || '').trim();
+        if (!term) {
+            this.basyoSearchSeq++;
+            this.closeBasyoOptions();
+            return;
+        }
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this.basyoSearchTimer = setTimeout(() => this.searchBasyoOptions(term), BASYO_SEARCH_DELAY_MS);
+    }
+
+    async searchBasyoOptions(term) {
+        const seq = ++this.basyoSearchSeq;
+        try {
+            const result = await searchBasyo({ prefix: term });
+            if (seq !== this.basyoSearchSeq) {
+                return;
+            }
+            this.basyoOptions = result || [];
+            this.basyoActiveIndex = -1;
+            this.isBasyoOptionsOpen = this.basyoHasFocus && this.basyoOptions.length > 0;
+        } catch (error) {
+            // 候補の表示のみのため、取得できない場合は候補を表示しない（入力はそのまま使える）
+            this.closeBasyoOptions();
+        }
+    }
+
+    handleBasyoFocus() {
+        this.basyoHasFocus = true;
+    }
+
+    // フォーカスアウト：候補を閉じ、従来どおり従事事業キーのフォーカスアウトの処理を行う
+    handleBasyoBlur(event) {
+        this.basyoHasFocus = false;
+        clearTimeout(this.basyoSearchTimer);
+        this.basyoSearchSeq++;
+        this.closeBasyoOptions();
+        if (this.basyoSkipBlur) {
+            this.basyoSkipBlur = false;
+            return;
+        }
+        this.handleKeyBlur(event);
+    }
+
+    // 候補のクリック・スクロールで入力欄のフォーカスが外れないようにする
+    handleBasyoDropdownMouseDown(event) {
+        event.preventDefault();
+    }
+
+    handleBasyoOptionClick(event) {
+        this.selectBasyoOption(Number(event.currentTarget.dataset.index));
+    }
+
+    // ↑↓：候補の移動、Enter：選択、Esc：候補を閉じる
+    handleBasyoKeyDown(event) {
+        if (!this.isBasyoOptionsOpen) {
+            return;
+        }
+        const count = this.basyoOptions.length;
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            this.basyoActiveIndex = (this.basyoActiveIndex + 1) % count;
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            this.basyoActiveIndex = this.basyoActiveIndex <= 0 ? count - 1 : this.basyoActiveIndex - 1;
+        } else if (event.key === 'Enter' && this.basyoActiveIndex >= 0) {
+            event.preventDefault();
+            this.selectBasyoOption(this.basyoActiveIndex);
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            this.closeBasyoOptions();
+        }
+    }
+
+    // 選択した候補の従事場所No. を設定し、フォーカスアウトと同じ処理を行う（フォーカスは入力欄に残る）
+    selectBasyoOption(index) {
+        const option = this.basyoOptions[index];
+        if (!option) {
+            return;
+        }
+        const basyoNo = toText(option.basyoNo);
+        // 入力途中の文字列を確実に置き換える（値が変わらない場合は再描画されないため）
+        const input = this.template.querySelector('lightning-input[data-field="jujiBasyoNo"]');
+        if (input) {
+            input.value = basyoNo;
+        }
+        this.closeBasyoOptions();
+        this.basyoSkipBlur = true;
+        this.key = { ...this.key, jujiBasyoNo: basyoNo };
+        this.onKeyChanged();
+    }
+
+    closeBasyoOptions() {
+        this.isBasyoOptionsOpen = false;
+        this.basyoActiveIndex = -1;
     }
 
     async onKeyChanged() {

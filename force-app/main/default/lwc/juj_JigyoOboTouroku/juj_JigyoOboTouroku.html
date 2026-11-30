@@ -101,8 +101,36 @@
                                         <label class="slds-form-element__label">{labels.jujiBasyoNo}</label>
                                         <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
                                             <div class="slds-col">
-                                                <!-- 入力すると従事場所No. の候補を表示する（選択は任意。フォーカスアウト・候補の選択時に commit） -->
-                                                <c-juj_-basyo-no-combobox label={labels.jujiBasyoNo} value={jigyoKey.jujiBasyoNo} data-field="jujiBasyoNo" data-required="jigyoKey" oncommit={handleJigyoKeyBlur}></c-juj_-basyo-no-combobox>
+                                                <!-- 入力すると従事場所No. の候補を表示する（SLDS の Lookup と同じ見た目。選択は任意） -->
+                                                <div class="slds-combobox_container">
+                                                    <div class={basyoComboboxClass}>
+                                                        <div class="slds-combobox__form-element" style="position: relative" role="none">
+                                                            <lightning-input type="text" variant="label-hidden" name="jujiBashoNo" value={jigyoKey.jujiBasyoNo} data-field="jujiBasyoNo" data-required="jigyoKey" autocomplete="off" onchange={handleBasyoInput} onfocus={handleBasyoFocus} onblur={handleBasyoBlur} onkeydown={handleBasyoKeyDown}></lightning-input>
+                                                            <span style="position: absolute; top: 1rem; right: 0.75rem; transform: translateY(-50%); line-height: 0; pointer-events: none">
+                                                                <lightning-icon icon-name="utility:search" size="x-small" alternative-text="検索"></lightning-icon>
+                                                            </span>
+                                                        </div>
+                                                        <template if:true={isBasyoOptionsOpen}>
+                                                            <div class="slds-dropdown slds-dropdown_length-with-icon-7 slds-dropdown_fluid" style="min-width: 16rem" role="listbox" onmousedown={handleBasyoDropdownMouseDown}>
+                                                                <ul class="slds-listbox slds-listbox_vertical" role="presentation">
+                                                                    <template for:each={basyoOptionItems} for:item="option">
+                                                                        <li key={option.id} role="presentation" class="slds-listbox__item">
+                                                                            <div class={option.className} role="option" aria-selected={option.isActive} data-index={option.index} onclick={handleBasyoOptionClick}>
+                                                                                <span class="slds-media__figure slds-listbox__option-icon">
+                                                                                    <lightning-icon icon-name="standard:location" size="small" alternative-text="従事場所"></lightning-icon>
+                                                                                </span>
+                                                                                <span class="slds-media__body">
+                                                                                    <span class="slds-listbox__option-text slds-listbox__option-text_entity">{option.basyoNo}</span>
+                                                                                    <span class="slds-listbox__option-meta slds-listbox__option-meta_entity">{option.basyoName}</span>
+                                                                                </span>
+                                                                            </div>
+                                                                        </li>
+                                                                    </template>
+                                                                </ul>
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                </div>
                                             </div>
                                             <div class="slds-col slds-grow-none">
                                                 <lightning-button label="検索" onclick={handleBasyoSearchClick}></lightning-button>
