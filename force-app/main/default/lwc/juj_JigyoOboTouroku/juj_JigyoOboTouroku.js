@@ -12,6 +12,8 @@
 import { LightningElement, api, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { getObjectInfos } from 'lightning/uiObjectInfoApi';
+import { getRecord, getFieldValue } from 'lightning/uiRecordApi';
+import BASYO_NO_FIELD from '@salesforce/schema/Juji_Basyo_Master__c.JujM_Juji_Basyo_No__c';
 
 import getJigyo from '@salesforce/apex/Juj_JigyoOboTourokuController.getJigyo';
 import getJujisha from '@salesforce/apex/Juj_JigyoOboTourokuController.getJujisha';
@@ -176,6 +178,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     jigyoKey = emptyJigyoKey();
     prevJigyoKey = emptyJigyoKey();
     basyoName = '';
+    basyoRecordId; // 従事場所No. のレコードピッカーの選択値（従事場所マスタの Id。未選択は undefined）
     jigyo = {}; // {}＝未取得
     lastUketukeNo = null;
 
@@ -285,6 +288,32 @@ export default class JujJigyoOboTouroku extends LightningElement {
         this.onJigyoKeyChanged();
     }
 
+    // ========== 従事場所No.（レコードピッカー） ==========
+    // 候補の表示：従事場所No.（従事場所名）。従事場所No. の前方一致で検索する
+    basyoDisplayInfo = { primaryField: 'JujM_Juji_Basyo_No__c', additionalFields: ['JujM_Juji_Basyo_Name__c'] };
+    basyoMatchingInfo = { primaryField: { fieldPath: 'JujM_Juji_Basyo_No__c', mode: 'startsWith' } };
+
+    // 選択・選択解除時。選択時は選択した従事場所の従事場所No. を取得してから（wiredBasyo）フォーカスアウトと同じ処理を行う
+    // ※ 入力のみで選択しない場合は値なし（レコードピッカー標準のエラーを表示。必須チェックはボタン押下時）
+    handleBasyoPickerChange(event) {
+        const recordId = event.detail.recordId;
+        this.basyoRecordId = recordId || undefined;
+        if (!recordId) {
+            this.jigyoKey = { ...this.jigyoKey, jujiBasyoNo: '' };
+            this.onJigyoKeyChanged();
+        }
+    }
+
+    // 選択された従事場所の従事場所No.（loadJigyo で設定した場合は従事場所No. が同じため何もしない）
+    @wire(getRecord, { recordId: '$basyoRecordId', fields: [BASYO_NO_FIELD] })
+    wiredBasyo({ data }) {
+        const basyoNo = data ? toText(getFieldValue(data, BASYO_NO_FIELD)) : '';
+        if (basyoNo && basyoNo !== this.jigyoKey.jujiBasyoNo) {
+            this.jigyoKey = { ...this.jigyoKey, jujiBasyoNo: basyoNo };
+            this.onJigyoKeyChanged();
+        }
+    }
+
     // ========== 従事事業検索（JUJ110） ==========
     // フォーカスアウトと同じ扱いのため、メッセージは消去しない
     handleJigyoSearchClick() {
@@ -350,6 +379,10 @@ export default class JujJigyoOboTouroku extends LightningElement {
             this.jigyo = {};
             this.lastUketukeNo = null;
         }
+        // 従事場所No. が空の場合はレコードピッカーも未選択とする
+        if (!jujiBasyoNo) {
+            this.basyoRecordId = undefined;
+        }
         // 従事場所No. のみでは従事場所名、3項目すべてで従事事業を取得する
         if (!jujiBasyoNo && !(jujiJigyoNo && jisiNendo)) {
             return;
@@ -359,6 +392,8 @@ export default class JujJigyoOboTouroku extends LightningElement {
             if (isBasyoChanged) {
                 this.basyoName = result.basyoName || '';
             }
+            // 検索画面等で設定した従事場所No. をレコードピッカーに表示する（存在しない場合は未選択）
+            this.basyoRecordId = result.basyoId || undefined;
             // 取得できなかった場合は応募情報部が非活性になる（isApplicationDisabled）
             this.jigyo = result.jigyo || {};
             this.lastUketukeNo = result.jigyo ? result.jigyo.lastUketukeNo : null;
@@ -666,6 +701,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
             this.jigyoKey = emptyJigyoKey();
             this.prevJigyoKey = emptyJigyoKey();
             this.basyoName = '';
+            this.basyoRecordId = undefined;
             this.jigyo = {};
             this.lastUketukeNo = null;
         }
