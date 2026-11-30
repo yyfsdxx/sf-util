@@ -34,7 +34,7 @@ const COLUMNS = {
     jigyo: [...KEY, 'jigyoName', 'jigyoKubun', 'sibuCode', 'syakinHoho', 'syakinTani', 'syakingaku', 'syakinZei',
         'kotuhiHoho', 'kotuhiKazei', 'kotuhigaku', 'kotuhiZei', 'tyosyoSyakin', 'tyosyoSyakinName',
         'tyosyoKotuhi', 'tyosyoKotuhiName', 'biko', 'hisuYobi', 'hisuKanoHi', 'hisuKiboNisu', 'hisuSkill',
-        'niniSkill', 'niniSkillToki', 'niniTyosyo', 'niniSodan', 'netKubun', 'netTaisyo', 'netKikanTo',
+        'niniSkill', 'taisyoSyotoku', 'taisyoHojin', 'taisyoSisan', 'taisyoSyohi', 'taisyoKaisyaho', 'taisyoZaimu', 'taisyoJoto', 'taisyoZoyo', 'niniSkillToki', 'niniTyosyo', 'niniSodan', 'netKubun', 'netTaisyo', 'netKikanTo',
         'netKikanFrom', 'sibuUserSosa'],
     meisai: [...KEY, 'jisiNengapi', 'bosyuNinzu', 'kaisiJikoku', 'syuryoJikoku', 'jisiJikantai', 'biko'],
     oubo: [...KEY, 'torokuNo', 'uketukeNo', 'kaiinKubun', 'yobiSun', 'yobiMon', 'yobiTue', 'yobiWed', 'yobiThu',
@@ -42,7 +42,7 @@ const COLUMNS = {
         'skillSyohi', 'skillKaisyaho', 'skillZaimu', 'skillJoto', 'skillZoyo', 'skillToki', 'tyosyoRonbun',
         'sodanKamoku', 'biko', 'kotei', 'keitai', 'fax', 'mail'],
     ouboMeisai: [...KEY, 'torokuNo', 'jujiKanoBi', 'kaisiJikoku', 'syuryoJikoku'],
-    wariate: [...KEY, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku', 'tuikaFlag', 'wariFlag', 'kakuteiFlag', 'jujiFlag', 'konkaiFlag', 'biko'],
+    wariate: [...KEY, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku', 'tuikaFlag', 'wariFlag', 'kakuteiFlag', 'jujiFlag', 'biko'],
     jisseki: [...KEY, 'jujiNengapi', 'torokuNo', 'kaisiJikoku', 'syuryoJikoku', 'zeirisiKubun', 'oyaNo', 'hojinNo', 'hojinEdaban', 'jujiJiseki',
         'syakingaku', 'syakinSyohi', 'syakinGensen', 'ginkoCode', 'sitenCode', 'furikomiSyubetu', 'kozaNo',
         'kozaMeigi', 'syakinHoho', 'kotuhigaku', 'kotuhiSyohi', 'kotuhiGensen', 'kotuhiHoho', 'kotuhiKazei',
@@ -52,11 +52,11 @@ const COLUMNS = {
 
 // 見出し行（新機能設計書のファイルレイアウトの項目名。チェックでは読み飛ばす）
 const HEADERS = {
-    jigyo: ["従事事業No", "従事場所No", "実施年度", "従事事業名", "事業区分", "支部コード", "謝金支払方法", "謝金単位区分", "謝金額", "謝金額内税・外税", "交通費支払方法", "交通費課税区分", "交通費額", "交通費額内税・外税", "支払調書区分（謝金）", "支払調書区分名称（謝金）", "支払調書区分（交通費）", "支払調書区分名称（交通費）", "備考", "応募時必須入力項目フラグ（従事可能曜日）", "応募時必須入力項目フラグ（従事可能日）", "応募時必須入力項目フラグ（希望従事日数）", "応募時必須入力項目フラグ（スキル（5段階））", "応募時任意入力項目フラグ（スキル（5段階））", "応募時任意入力項目フラグ（スキル特記事項）", "応募時任意入力項目フラグ（主な著書、論文）", "応募時任意入力項目フラグ（相談科目）", "インターネット募集区分", "インターネット募集対象", "インターネット募集期間To", "インターネット募集期間From", "支部ユーザ操作"],
+    jigyo: ["従事事業No", "従事場所No", "実施年度", "従事事業名", "事業区分", "支部コード", "謝金支払方法", "謝金単位区分", "謝金額", "謝金額内税・外税", "交通費支払方法", "交通費課税区分", "交通費額", "交通費額内税・外税", "支払調書区分（謝金）", "支払調書区分名称（謝金）", "支払調書区分（交通費）", "支払調書区分名称（交通費）", "備考", "応募時必須入力項目フラグ（従事可能曜日）", "応募時必須入力項目フラグ（従事可能日）", "応募時必須入力項目フラグ（希望従事日数）", "応募時必須入力項目フラグ（スキル（5段階））", "応募時任意入力項目フラグ（スキル（5段階））", "スキル（所得税）", "スキル（法人税）", "スキル（資産税）", "スキル（消費税）", "スキル（会社法）", "スキル（財務会計）", "スキル（譲渡・山林）", "スキル（贈与税）", "応募時任意入力項目フラグ（スキル特記事項）", "応募時任意入力項目フラグ（主な著書、論文）", "応募時任意入力項目フラグ（相談科目）", "インターネット募集区分", "インターネット募集対象", "インターネット募集期間To", "インターネット募集期間From", "支部ユーザ操作"],
     meisai: ["従事事業No", "従事場所No", "実施年度", "実施年月日", "募集人数", "開始時間", "終了時間", "実施時間帯", "備考"],
     oubo: ["従事事業No", "従事場所No", "実施年度", "登録番号", "受付番号", "会員区分", "従事可能曜日フラグ（日）", "従事可能曜日フラグ（月）", "従事可能曜日フラグ（火）", "従事可能曜日フラグ（水）", "従事可能曜日フラグ（木）", "従事可能曜日フラグ（金）", "従事可能曜日フラグ（土）", "希望従事日数", "従事経験", "スキル（所得税）", "スキル（法人税）", "スキル（資産税）", "スキル（消費税）", "スキル（会社法）", "スキル（財務会計）", "スキル（譲渡・山林）", "スキル（贈与税）", "スキル特記事項", "主な著書、論文", "相談科目", "備考", "連絡先（固定電話）", "連絡先（携帯電話）", "連絡先（FAX）", "連絡先（Mail）"],
     ouboMeisai: ["従事事業No", "従事場所No", "実施年度", "登録番号", "従事可能日", "開始時間", "終了時間"],
-    wariate: ["従事事業No", "従事場所No", "実施年度", "従事年月日", "登録番号", "開始時間", "終了時間", "追加フラグ", "割当フラグ", "確定フラグ", "従事フラグ", "今回フラグ", "備考"],
+    wariate: ["従事事業No", "従事場所No", "実施年度", "従事年月日", "登録番号", "開始時間", "終了時間", "追加フラグ", "割当フラグ", "確定フラグ", "従事フラグ", "備考"],
     jisseki: ["従事事業No", "従事場所No", "実施年度", "従事年月日", "登録番号", "開始時間", "終了時間", "税理士区分", "親税理士番号", "法人番号", "法人枝番", "従事事績", "謝金額", "謝金消費税額", "謝金源泉税額", "謝金振込先銀行コード", "謝金振込先支店コード", "謝金振込先種別", "謝金振込先口座番号", "謝金振込先口座名義", "謝金支払方法", "交通費額", "交通費消費税額", "交通費源泉税額", "交通費支払方法", "交通費課税区分", "支払調書区分（謝金）", "支払調書区分名称（謝金）", "支払調書区分（交通費）", "支払調書区分名称（交通費）", "備考", "支払年月日", "支払出力実行日", "支払出力実行時刻", "支払出力ユーザID", "口座指定", "調整金額", "振込額"]
 };
 
@@ -79,6 +79,7 @@ const BASE = {
         syakingaku: '5000', syakinZei: '1', kotuhiHoho: '1', kotuhiKazei: '1', kotuhigaku: '1000', kotuhiZei: '1',
         tyosyoSyakin: '24', tyosyoSyakinName: '相談謝金', tyosyoKotuhi: '24', tyosyoKotuhiName: '相談謝金',
         biko: '', hisuYobi: '1', hisuKanoHi: '0', hisuKiboNisu: '1', hisuSkill: '1', niniSkill: '0',
+        taisyoSyotoku: '1', taisyoHojin: '1', taisyoSisan: '1', taisyoSyohi: '1', taisyoKaisyaho: '1', taisyoZaimu: '1', taisyoJoto: '1', taisyoZoyo: '1',
         niniSkillToki: '1', niniTyosyo: '1', niniSodan: '1', netKubun: '1', netTaisyo: '0',
         netKikanTo: '20260430', netKikanFrom: '20260401', sibuUserSosa: '2'
     },
@@ -91,7 +92,7 @@ const BASE = {
         biko: '', kotei: '03-1234-5678', keitai: '090-1234-5678', fax: '', mail: 'test@example.com'
     },
     ouboMeisai: { torokuNo: '1234567', jujiKanoBi: '20260410', kaisiJikoku: '0900', syuryoJikoku: '1700' },
-    wariate: { jujiNengapi: '20260410', torokuNo: '1234567', kaisiJikoku: '0900', syuryoJikoku: '1700', tuikaFlag: '0', wariFlag: '0', kakuteiFlag: '1', jujiFlag: '1', konkaiFlag: '0', biko: '' },
+    wariate: { jujiNengapi: '20260410', torokuNo: '1234567', kaisiJikoku: '0900', syuryoJikoku: '1700', tuikaFlag: '0', wariFlag: '0', kakuteiFlag: '1', jujiFlag: '1', biko: '' },
     jisseki: {
         jujiNengapi: '20260410', torokuNo: '1234567', kaisiJikoku: '0900', syuryoJikoku: '1700', zeirisiKubun: '1', oyaNo: '', hojinNo: '', hojinEdaban: '',
         jujiJiseki: '1.0', syakingaku: '5000', syakinSyohi: '500', syakinGensen: '510', ginkoCode: '0001',
@@ -133,7 +134,7 @@ const OK_ROWS = {
         { ...JIGYO1, ...BASE.jisseki },
         // 本店社員：法人番号・枝番が必須、源泉税額は 0
         { ...JIGYO1, ...BASE.jisseki, torokuNo: '2345678', zeirisiKubun: '2', hojinNo: '000001', hojinEdaban: '001', syakinGensen: '0' },
-        // 所属開業：親税理士番号が必須
+        // 補助開業：親税理士番号が必須
         { ...JIGYO1, ...BASE.jisseki, torokuNo: '3456788', zeirisiKubun: '4', oyaNo: '1234567', syakinHoho: '3',
           kotuhiHoho: '3', ginkoCode: '', sitenCode: '', furikomiSyubetu: '', kozaNo: '', kozaMeigi: '', furikomigaku: '5490' }
     ]
@@ -161,6 +162,8 @@ const NG_CASES = [
     ['jigyo', 'No.13：課税無で支払調書区分（交通費）あり', { kotuhiKazei: '0' }, [13]],
     ['jigyo', 'No.14：必須フラグ 従事可能曜日・従事可能日 がどちらも 1', { hisuKanoHi: '1' }, [14]],
     ['jigyo', 'No.15：スキルの必須・任意フラグがどちらも 1', { niniSkill: '1' }, [15]],
+    ['jigyo', 'No.95：スキル 必須入力で対象税目フラグがすべて 0', { taisyoSyotoku: '0', taisyoHojin: '0', taisyoSisan: '0', taisyoSyohi: '0', taisyoKaisyaho: '0', taisyoZaimu: '0', taisyoJoto: '0', taisyoZoyo: '0' }, [95]],
+    ['jigyo', 'No.95：スキル 任意入力で対象税目フラグがすべて 0', { hisuSkill: '0', niniSkill: '1', taisyoSyotoku: '0', taisyoHojin: '0', taisyoSisan: '0', taisyoSyohi: '0', taisyoKaisyaho: '0', taisyoZaimu: '0', taisyoJoto: '0', taisyoZoyo: '0' }, [95]],
     ['jigyo', 'No.16：募集する で募集対象が空', { netTaisyo: '' }, [16]],
     ['jigyo', 'No.16：募集期間From＞To', { netKikanFrom: '20260501' }, [16]],
     ['jigyo', 'No.16：募集しない で募集期間From＞To', { netKubun: '0', netTaisyo: '', netKikanFrom: '20260501' }, [16]],
@@ -206,7 +209,7 @@ const NG_CASES = [
     ['wariate', 'No.65：重複（1 行目）', { jigyoNo: '9999999' }, [65]],
     ['wariate', 'No.65：重複（2 行目）', { jigyoNo: '9999999' }, [65]],
     ['jisseki', 'No.75：開業税理士で親税理士番号あり', { oyaNo: '1234567' }, [75]],
-    ['jisseki', 'No.75：所属開業で親税理士番号なし', { zeirisiKubun: '4' }, [75]],
+    ['jisseki', 'No.75：補助開業で親税理士番号なし', { zeirisiKubun: '4' }, [75]],
     ['jisseki', 'No.75：本店社員で法人番号・枝番なし（2 件）', { zeirisiKubun: '2', syakinGensen: '0' }, [75, 75]],
     ['jisseki', 'No.77：謝金額がマイナス', { syakingaku: '-1' }, [77]],
     ['jisseki', 'No.78：本店社員で謝金源泉税額あり', { zeirisiKubun: '2', hojinNo: '000001', hojinEdaban: '001' }, [78]],

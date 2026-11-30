@@ -40,8 +40,8 @@ const TEMPLATES = {
     'WLP029-0016': '[xxxxx] は yyyyy 以上を入力してください。',
     'WLP029-0017': '割当確定＋仮割当の人数が [募集人数] を超えます。',
     'WLP029-0018': '[従事可能曜日フラグ（日～土）] のいずれに値を入力してください。',
-    'WLP029-0019':
-        '[スキル（所得税／法人税／資産税／消費税／会社法／財務会計／譲渡・山林／贈与税）] のすべてに値を入力してください。（[応募時必須入力項目フラグ] が設定されています。）',
+    // 対象税目フラグ（「42」）により「対象の科目」に変更【要確認】文言（応募画面：スキルは対象のすべての科目を選択してください。）
+    'WLP029-0019': '[スキル] の対象の科目すべてに値を入力してください。（[応募時必須入力項目フラグ] が設定されています。）',
     'WLP029-0020': '[xxxxx] は入力しないでください。yyyyy',
     'WLP029-0021': '[xxxxx] が既に登録されています。',
     'WLP029-0022': '[xxxxx] がファイル内に存在します。',
@@ -144,7 +144,7 @@ const CODE_TABLE = {
     keiken: { 1: '1', 2: '2' },
     // スキル（値は同じ）
     skill: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' },
-    // 割当の追加・割当・確定・従事・今回フラグ（API 参照名＝コード。11/09 org で確認）
+    // 割当の追加・割当・確定・従事フラグ（API 参照名＝コード。11/09 org で確認）
     wariFlag: { 0: '0', 1: '1' },
     // 税理士区分（グローバル値セット「税理士区分」）。7・8 は相談員（非会員）の区分（D-59）。11/24 選択リストに 7・8 を追加したため登録する。11/24 ラベル変更（4～6 は「補助」、括弧・カナなし）
     zeirisi: {
@@ -160,7 +160,9 @@ const CODE_TABLE = {
     // 謝金振込先種別（現行コード種別 0121。3 は欠番）
     furikomiSyubetu: { 1: '普通', 2: '当座', 4: '貯蓄預金' },
     // 口座指定（チェックボックス）
-    kozaSitei: { 0: false, 1: true }
+    kozaSitei: { 0: false, 1: true },
+    // スキルの対象税目フラグ（チェックボックス。0：対象外、1：対象。「42 スキル 対象税目フラグ」）
+    taisyo: { 0: false, 1: true }
 };
 
 /** コードが変換表にあるか（No.9） */
@@ -212,13 +214,25 @@ const col = (name, label, len, type, options = {}) => ({
 });
 
 // 事業キー（全ファイルの先頭 3 列）
+// スキルの対象税目フラグ（従事事業）：CSV の項目名・科目（応募のスキル 8 科目と同じ順）
+const TAISYO_ZEIMOKU = [
+    ['taisyoSyotoku', '所得税'],
+    ['taisyoHojin', '法人税'],
+    ['taisyoSisan', '資産税'],
+    ['taisyoSyohi', '消費税'],
+    ['taisyoKaisyaho', '会社法'],
+    ['taisyoZaimu', '財務会計'],
+    ['taisyoJoto', '譲渡・山林'],
+    ['taisyoZoyo', '贈与税']
+];
+
 const KEY_COLUMNS = [
     col('jigyoNo', '従事事業No', 7, TYPE.NUM, { req: true }),
     col('basyoNo', '従事場所No', 10, TYPE.TEXT, { req: true }),
     col('nendo', '実施年度', 4, TYPE.YEAR, { req: true })
 ];
 
-// 従事事業（FLP006、32 列）
+// 従事事業（FLP006、40 列）。スキルの対象税目フラグ 8 列は「応募時任意入力項目フラグ（スキル（5段階））」の後。項目名は 従事事業 の項目の表示ラベル（スキル（所得税）等。11/30 D-68）
 const JIGYO = [
     ...KEY_COLUMNS,
     col('jigyoName', '従事事業名', 32, TYPE.TEXT, { req: true }),
@@ -242,12 +256,13 @@ const JIGYO = [
     col('hisuKiboNisu', '応募時必須入力項目フラグ（希望従事日数）', 1, TYPE.CODE, { code: 'hisuFlag' }),
     col('hisuSkill', '応募時必須入力項目フラグ（スキル（5段階））', 1, TYPE.CODE, { code: 'hisuFlag' }),
     col('niniSkill', '応募時任意入力項目フラグ（スキル（5段階））', 1, TYPE.CODE, { code: 'niniFlag' }),
+    ...TAISYO_ZEIMOKU.map(([name, kamoku]) => col(name, `スキル（${kamoku}）`, 1, TYPE.CODE, { code: 'taisyo' })), // 対象税目フラグ。省略時 0（対象外）
     col('niniSkillToki', '応募時任意入力項目フラグ（スキル特記事項）', 1, TYPE.CODE, { code: 'niniFlag' }),
     col('niniTyosyo', '応募時任意入力項目フラグ（主な著書、論文）', 1, TYPE.CODE, { code: 'niniFlag' }),
     col('niniSodan', '応募時任意入力項目フラグ（相談科目）', 1, TYPE.CODE, { code: 'niniFlag' }),
     col('netKubun', 'インターネット募集区分', 1, TYPE.CODE, { code: 'netKubun' }),
     col('netTaisyo', 'インターネット募集対象', 1, TYPE.CODE, { code: 'netTaisyo' }), // 条件付き（No.16）
-    // 【要確認 D-34】新レイアウトの列順（30 列目 To、31 列目 From）。実際は逆の可能性あり
+    // 【要確認 D-34】新レイアウトの列順（38 列目 To、39 列目 From。対象税目フラグ追加前は 30・31 列目）。実際は逆の可能性あり
     col('netKikanTo', 'インターネット募集期間To', 8, TYPE.DATE),
     col('netKikanFrom', 'インターネット募集期間From', 8, TYPE.DATE),
     col('sibuUserSosa', '支部ユーザ操作', 1, TYPE.CODE, { code: 'sibuUserSosa' }) // 事務局ユーザのみ必須（No.17）
@@ -306,7 +321,7 @@ const OUBO_MEISAI = [
     col('syuryoJikoku', '終了時間', 4, TYPE.TIME, { req: true })
 ];
 
-// 従事事業割当（FLP010、13 列）。フラグは省略時 0
+// 従事事業割当（FLP010、12 列）。フラグは省略時 0。今回フラグは新システムで使わないためレイアウトから削除（11/27。D-61）
 const WARIATE = [
     ...KEY_COLUMNS,
     col('jujiNengapi', '従事年月日', 8, TYPE.DATE, { req: true }),
@@ -317,7 +332,6 @@ const WARIATE = [
     col('wariFlag', '割当フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
     col('kakuteiFlag', '確定フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
     col('jujiFlag', '従事フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
-    col('konkaiFlag', '今回フラグ', 1, TYPE.CODE, { code: 'wariFlag' }),
     col('biko', '備考', 100, TYPE.TEXT) // 【要確認 D-35】新レイアウト 100 桁
 ];
 
@@ -836,6 +850,14 @@ const ROW_CHECKS = {
                     : []
         },
         {
+            no: 95, // スキルが必須入力または任意入力の場合、対象税目を 1 つ以上（基本情報画面と同じ。「42」。11/30 D-69）
+            refs: ['hisuSkill', 'niniSkill', ...TAISYO_ZEIMOKU.map(([name]) => name)],
+            run: (d) =>
+                (d.hisuSkill === FLAG_ON || d.niniSkill === FLAG_ON) && !TAISYO_ZEIMOKU.some(([name]) => d[name] === FLAG_ON)
+                    ? [['SYSTEM-5108', 'スキル（所得税）～スキル（贈与税）', 'いずれか 1 つ以上に「1」']]
+                    : []
+        },
+        {
             no: 16, // 【要確認 D-34】募集期間の列順。From ＞ To は募集区分に関係なく判定（入力規則 2）
             refs: ['netKubun'],
             run: (d, ctx, L, bad) => {
@@ -1347,7 +1369,11 @@ const CATEGORY2_BATCH_ROWS = 2000; // 1 回の Apex 呼出しの行数（6 フ�
 const CATEGORY2_BATCH_JIGYO = 10;
 
 // 取込データの従事事業の応募時入力項目フラグ（Apex No.49～54）
-const OUBO_FLAG_ITEMS = ['hisuYobi', 'hisuKanoHi', 'hisuKiboNisu', 'hisuSkill', 'niniSkill', 'niniSkillToki', 'niniTyosyo', 'niniSodan'];
+// 対象税目フラグ（No.52・96）も渡す
+const OUBO_FLAG_ITEMS = [
+    ...['hisuYobi', 'hisuKanoHi', 'hisuKiboNisu', 'hisuSkill', 'niniSkill', 'niniSkillToki', 'niniTyosyo', 'niniSodan'],
+    ...TAISYO_ZEIMOKU.map(([name]) => name)
+];
 
 /**
  * 他の事業の取込データとの重複（No.70・71・93・94 の取込データの部分。WLP029-0022）
@@ -1543,7 +1569,7 @@ function toRegisterPacks(groups, maxRows = REGISTER_ROWS_PER_CALL, maxJigyo = RE
 }
 
 /** コード変換表の値をそのまま渡すコード項目（選択リストではない項目。口座指定＝チェックボックス）。それ以外はコードをそのまま渡す */
-const NON_PICKLIST_CODES = new Set(['kozaSitei']);
+const NON_PICKLIST_CODES = new Set(['kozaSitei', 'taisyo']);
 
 /**
  * 登録時の コード項目 → 登録する値（値がない項目は含めない）
