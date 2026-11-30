@@ -58,6 +58,24 @@ public with sharing class Juj_JigyoCsvCheckController {
     private static final List<String> SKILLS = new List<String>{
         'skillSyotoku', 'skillHojin', 'skillSisan', 'skillSyohi', 'skillKaisyaho', 'skillZaimu', 'skillJoto', 'skillZoyo'
     };
+    // スキルの対象税目フラグ（従事事業。SKILLS と同じ順）：CSV の項目名・従事事業の項目・応募のスキルの項目名（No.96）（「42」）
+    private static final List<String> TAISYO = new List<String>{
+        'taisyoSyotoku', 'taisyoHojin', 'taisyoSisan', 'taisyoSyohi', 'taisyoKaisyaho', 'taisyoZaimu', 'taisyoJoto', 'taisyoZoyo'
+    };
+    private static final List<SObjectField> TAISYO_FIELDS = new List<SObjectField>{
+        Juji_Jigyo__c.Juji_Skill_Syotoku_Zei__c,
+        Juji_Jigyo__c.Juji_Skill_Hojin_Zei__c,
+        Juji_Jigyo__c.Juji_Skill_Sisan_Zei__c,
+        Juji_Jigyo__c.Juji_Skill_Syohi_Zei__c,
+        Juji_Jigyo__c.Juji_Skill_Kaisyaho__c,
+        Juji_Jigyo__c.Juji_Skill_Zaimu_Kaikei__c,
+        Juji_Jigyo__c.Juji_Skill_Joto_Sanrin__c,
+        Juji_Jigyo__c.Juji_Skill_Zoyo_Zei__c
+    };
+    private static final List<String> SKILL_NAMES = new List<String>{
+        'スキル（所得税）', 'スキル（法人税）', 'スキル（資産税）', 'スキル（消費税）',
+        'スキル（会社法）', 'スキル（財務会計）', 'スキル（譲渡・山林）', 'スキル（贈与税）'
+    };
     // 従事可能曜日フラグ（日～土）の CSV の項目名
     private static final List<String> YOBI = new List<String>{
         'yobiSun', 'yobiMon', 'yobiTue', 'yobiWed', 'yobiThu', 'yobiFri', 'yobiSat'
@@ -812,11 +830,23 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (flags.hisuKiboNisu && String.isBlank(val(r, 'kiboNisu'))) {
             add(r, 51, 'WLP029-0016', X_KIBO_NISU, '1');
         }
-        if (flags.hisuSkill && !allFilled(r, SKILLS)) {
+        // No.52 必須入力：対象の科目（対象税目フラグ＝オン）に空がある（対象外の科目は空でよい。「42」）
+        Boolean targetBlank = false;
+        for (Integer i = 0; i < SKILLS.size(); i++) {
+            targetBlank |= flags.taisyo[i] && String.isBlank(val(r, SKILLS[i]));
+        }
+        if (flags.hisuSkill && targetBlank) {
             add(r, 52, 'WLP029-0019');
         }
         if (!flags.hisuSkill && !flags.niniSkill && anyFilled(r, SKILLS)) {
             add(r, 53, 'WLP029-0020', X_SKILL);
+        } else {
+            // No.96 必須入力・任意入力：対象外の科目（対象税目フラグ＝オフ）に値がある（画面では非活性。科目ごと。「42」）
+            for (Integer i = 0; i < SKILLS.size(); i++) {
+                if (!flags.taisyo[i] && String.isNotBlank(val(r, SKILLS[i]))) {
+                    add(r, 96, 'WLP029-0020', SKILL_NAMES[i]);
+                }
+            }
         }
         for (Integer i = 0; i < NINI_ITEMS.size(); i++) {
             String item = NINI_ITEMS[i];
@@ -963,6 +993,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         Boolean hisuSkill = false;
         Boolean niniSkill = true; // true＝許可
         List<Boolean> niniItems = new List<Boolean>{ true, true, true }; // スキル特記事項・主な著書、論文・相談科目
+        List<Boolean> taisyo = new List<Boolean>{ true, true, true, true, true, true, true, true }; // 対象税目（SKILLS と同じ順）
     }
 
     private OuboFlags ouboFlags(Ctx c) {
@@ -980,6 +1011,9 @@ public with sharing class Juj_JigyoCsvCheckController {
                 j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c != NINI_OFF,
                 j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c != NINI_OFF
             };
+            for (Integer i = 0; i < TAISYO_FIELDS.size(); i++) {
+                f.taisyo[i] = j.get(TAISYO_FIELDS[i]) == true;
+            }
         } else if (c.csvJigyoFlags != null) {
             // 取込：登録時の省略値（必須＝省略可、任意＝禁止）とする（「32」(3)②-1）
             Map<String, String> j = c.csvJigyoFlags;
@@ -993,6 +1027,10 @@ public with sharing class Juj_JigyoCsvCheckController {
                 j.get('niniTyosyo') == CSV_ON,
                 j.get('niniSodan') == CSV_ON
             };
+            // 対象税目：省略時は 0（対象外）
+            for (Integer i = 0; i < TAISYO.size(); i++) {
+                f.taisyo[i] = j.get(TAISYO[i]) == CSV_ON;
+            }
         }
         return f;
     }
@@ -1280,7 +1318,15 @@ public with sharing class Juj_JigyoCsvCheckController {
                     Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c,
                     Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c,
                     Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c,
-                    Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c
+                    Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c,
+                    Juji_Skill_Syotoku_Zei__c,
+                    Juji_Skill_Hojin_Zei__c,
+                    Juji_Skill_Sisan_Zei__c,
+                    Juji_Skill_Syohi_Zei__c,
+                    Juji_Skill_Kaisyaho__c,
+                    Juji_Skill_Zaimu_Kaikei__c,
+                    Juji_Skill_Joto_Sanrin__c,
+                    Juji_Skill_Zoyo_Zei__c
                 FROM Juji_Jigyo__c
                 WHERE Juji_Juji_Jigyo_No__c IN :jigyoNos AND Juji_Jisi_Nendo__c IN :nendos AND Juji_Juji_Basyo_Master__c IN :basyoIds
             ];
@@ -1373,15 +1419,6 @@ public with sharing class Juj_JigyoCsvCheckController {
             }
         }
         return false;
-    }
-
-    private static Boolean allFilled(RowData r, List<String> items) {
-        for (String item : items) {
-            if (String.isBlank(val(r, item))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static void addIfNotBlank(Set<String> values, String value) {

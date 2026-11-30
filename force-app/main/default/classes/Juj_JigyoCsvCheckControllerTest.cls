@@ -421,19 +421,65 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('oubo:2:54'), 'スキル特記事項・相談科目 禁止');
     }
 
-    // スキル必須（No.52）、既存の従事事業のフラグ
+    // スキル必須（No.52）・対象外の科目（No.96）：対象税目フラグ（所得税・法人税が対象）
     @IsTest
     static void check_skillRequired() {
         Set<String> result = check(
             NEW_JIGYO_NO,
             new List<Juj_JigyoCsvCheckController.RowData>{
-                row('jigyo', 2, NEW_JIGYO_NO, new Map<String, String>{ 'sibuCode' => SIBU_CODE, 'hisuSkill' => '1' }),
-                row('oubo', 2, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'kaiinKubun' => '1', 'skillSyotoku' => '3' })
+                row('jigyo', 2, NEW_JIGYO_NO, new Map<String, String>{
+                    'sibuCode' => SIBU_CODE,
+                    'hisuSkill' => '1',
+                    'taisyoSyotoku' => '1',
+                    'taisyoHojin' => '1'
+                }),
+                // 対象の法人税が空、対象外の資産税に値あり
+                row('oubo', 2, NEW_JIGYO_NO, new Map<String, String>{
+                    'torokuNo' => MEMBER_NO,
+                    'kaiinKubun' => '1',
+                    'skillSyotoku' => '3',
+                    'skillSisan' => '2'
+                }),
+                // 対象の 2 科目のみ入力（対象外は空）
+                row('oubo', 3, NEW_JIGYO_NO, new Map<String, String>{
+                    'torokuNo' => SODANIN_NO,
+                    'kaiinKubun' => '2',
+                    'skillSyotoku' => '3',
+                    'skillHojin' => '4'
+                })
             },
             USER_JIMUKYOKU
         );
-        Assert.isTrue(result.contains('oubo:2:52'), 'スキル未入力あり');
+        Assert.isTrue(result.contains('oubo:2:52'), '対象の科目に未入力あり');
         Assert.isFalse(result.contains('oubo:2:53'), 'スキル必須のため入力可');
+        Assert.isTrue(result.contains('oubo:2:96'), '対象外の科目に値あり');
+        Assert.isFalse(result.contains('oubo:3:52'), '対象の科目はすべて入力');
+        Assert.isFalse(result.contains('oubo:3:96'), '対象外の科目は空');
+    }
+
+    // スキル任意（対象外の科目 No.96）：既存の従事事業の対象税目フラグ
+    @IsTest
+    static void check_skillOptionalExisting() {
+        Juji_Jigyo__c existing = [SELECT Id FROM Juji_Jigyo__c WHERE Juji_Juji_Jigyo_No__c = :JIGYO_NO LIMIT 1];
+        existing.Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '0';
+        existing.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '1';
+        existing.Juji_Skill_Syohi_Zei__c = true;
+        update existing;
+        Set<String> result = check(
+            JIGYO_NO,
+            new List<Juj_JigyoCsvCheckController.RowData>{
+                row('oubo', 2, JIGYO_NO, new Map<String, String>{
+                    'torokuNo' => MEMBER_NO,
+                    'kaiinKubun' => '1',
+                    'skillSyohi' => '5',
+                    'skillZoyo' => '1'
+                })
+            },
+            USER_JIMUKYOKU
+        );
+        Assert.isFalse(result.contains('oubo:2:52'), '任意のため必須チェックなし');
+        Assert.isFalse(result.contains('oubo:2:53'), '任意のため入力可');
+        Assert.isTrue(result.contains('oubo:2:96'), '対象外の贈与税に値あり');
     }
 
     // 応募・明細の存在（No.59・60・69・92）、他の事業の割当（No.70・94）、従事フラグ（No.73）

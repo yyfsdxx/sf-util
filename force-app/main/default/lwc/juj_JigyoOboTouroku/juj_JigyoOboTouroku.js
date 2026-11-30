@@ -36,13 +36,14 @@ const MSG = {
     REQUIRED: (label) => `${label}は必須入力項目です。`,
     NENDO_FORMAT: '実施年度は4桁の半角数字（西暦）で入力してください。',
     KIBOU_NISSU_FORMAT: '希望従事日数は3桁以内の1以上の半角数字で入力してください。',
-    TEL_FORMAT: (label) => `${label}は半角数字またはハイフンで入力してください。`,
+    TEL_FORMAT: (label) => `${label}には電話番号（ハイフン区切り）のみ入力可能です。`, // SYSTEM-5102（項目の下に出すため [ ] は付けない）
+    FAX_FORMAT: (label) => `${label}にはFAX番号（ハイフン区切り）のみ入力可能です。`, // SYSTEM-5102
     JIGYO_KEY_REQUIRED: '従事事業No、従事場所No、実施年度を入力してください。', // 従事事業基本情報からの遷移でキーが欠けている場合（防御用）
     JIGYO_NOT_FOUND: '従事事業が存在しません。',
     JUJISHA_NOT_FOUND: '従事者が存在しません。',
     WEEKDAY_REQUIRED: '従事可能曜日を選択してください。',
     KANOUBI_REQUIRED: '従事可能日を指定してください。',
-    SKILL_REQUIRED: 'スキルはすべての科目を選択してください。',
+    SKILL_REQUIRED: 'スキルは対象のすべての科目を選択してください。', // 【要確認】文言（対象税目の追加に伴い「対象の」を追加）
     CONFIRM_OVERWRITE: '入力中の応募情報は破棄されます。よろしいですか？',
     CONFIRM_SAVE: '入力された内容で応募情報を登録してよろしいですか？', // WLP007-0001
     CONFIRM_DELETE: '削除します。よろしいですか？',
@@ -66,16 +67,21 @@ const TITLE = {
 
 // 実施年度：半角数字4桁（西暦）
 const NENDO_PATTERN = /^[0-9]{4}$/;
-// 連絡先（固定電話・携帯電話・FAX）：半角数字とハイフン（桁数は html の max-length＝項目の桁数 14）
-// ※ pattern 属性は v フラグの正規表現として評価されるため、ハイフンはエスケープする（未エスケープだと正規表現が無効になりチェックされない）
-const TEL_PATTERN = '[0-9\\-]*';
+// 連絡先（固定電話・携帯電話・FAX）：ハイフン必須の電話番号形式（CSV 登録と同じ）。桁数は html の max-length＝項目の桁数 14
+//   ① 数字2～5桁-数字1～4桁-数字4桁（03-1234-5678、090-1234-5678、0480-12-3456）
+//   ② 数字4桁-数字3桁-数字3桁（0120-123-456）
+// ※ pattern 属性は値全体との一致で判定される（^・$ は不要）。v フラグで評価されるため文字クラス内でハイフンを使わない
+const TEL_PATTERN = '(?:[0-9]{2,5}-[0-9]{1,4}-[0-9]{4}|[0-9]{4}-[0-9]{3}-[0-9]{3})';
 
 // 従事経験の値（API 参照名。表示ラベルは 1＝有、2＝無）
 const KEIKEN_ARI = '1';
 const KEIKEN_NASHI = '2';
 
-// スキル評価の選択肢
+// スキル評価の選択肢（必須・任意とも空白を選択できる）
+const SKILL_BLANK = '';
+const SKILL_DEFAULT = '3'; // 新規時の初期値（対象の科目のみ）
 const SKILL_OPTIONS = [
+    { label: '--なし--', value: SKILL_BLANK },
     { label: '5(得意)', value: '5' },
     { label: '4', value: '4' },
     { label: '3', value: '3' },
@@ -267,6 +273,8 @@ export default class JujJigyoOboTouroku extends LightningElement {
             };
             await this.loadJigyo();
             this.prevJigyoKey = { ...this.jigyoKey };
+            // 事業の取得後に再初期化し、スキルの初期値（対象税目＝3）を設定する
+            this.resetApplicationForm();
         }
     }
 
@@ -476,9 +484,13 @@ export default class JujJigyoOboTouroku extends LightningElement {
         if (!this.showErrorMessages(errors, isValid)) {
             return;
         }
-        // 実施日の有無・一括割当実行中（サーバ側でチェック）
+        // 実施日の有無・一括割当実行中・二重登録（追加モードのみ）（サーバ側でチェック）
         try {
-            await checkJigyo({ ...this.jigyoKey, checkJisshibi: true });
+            await checkJigyo({
+                ...this.jigyoKey,
+                checkJisshibi: true,
+                jujishaNo: this.isChangeMode ? null : this.jujishaNo
+            });
         } catch (error) {
             this.showError(error);
             return;
@@ -566,7 +578,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
         }
         // 一括割当実行中は確認ダイアログの前にチェックする（登録処理内でも再チェックする）
         try {
-            await checkJigyo({ ...this.jigyoKey, checkJisshibi: false });
+            await checkJigyo({ ...this.jigyoKey, checkJisshibi: false, jujishaNo: null });
         } catch (error) {
             this.showError(error);
             return;
@@ -757,8 +769,8 @@ export default class JujJigyoOboTouroku extends LightningElement {
         if (ctrl.requiredKanoubi && !this.kanoubiDates.some((k) => k.timeSlots && k.timeSlots.length > 0)) {
             errors.push(MSG.KANOUBI_REQUIRED);
         }
-        // スキル：必須の場合は8科目すべて選択（現行と同じ。値が空の科目は未選択とみなす）
-        if (ctrl.requiredSkill && !this.skillItems.every((s) => s.value)) {
+        // スキル：必須の場合は対象の科目をすべて選択（空白は未選択とみなす）
+        if (ctrl.requiredSkill && !this.skillItems.filter((s) => s.required).every((s) => s.value)) {
             errors.push(MSG.SKILL_REQUIRED);
         }
         // 希望従事日数・連絡先（電話・FAX・Mail）は lightning-input の標準チェック（html の data-validate・pattern。入力不可の項目は対象外）
@@ -800,7 +812,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     // 応募情報部を初期化し、追加モードとする
     resetApplicationForm() {
         this.uketukeNo = null;
-        this.form = emptyForm();
+        this.form = { ...emptyForm(), skills: this.defaultSkills() };
         this.kanoubiDates = [];
         this.formRenderKey++;
         this.isDirty = false;
@@ -898,7 +910,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
         return {
             telFixed: MSG.TEL_FORMAT(labels.telFixed),
             telMobile: MSG.TEL_FORMAT(labels.telMobile),
-            fax: MSG.TEL_FORMAT(labels.fax)
+            fax: MSG.FAX_FORMAT(labels.fax)
         };
     }
 
@@ -912,11 +924,26 @@ export default class JujJigyoOboTouroku extends LightningElement {
         return labels;
     }
 
+    // スキル（8科目）：対象税目の科目のみ入力可、必須は対象の科目のみ
     get skillItems() {
+        const targets = this.inputControl.skillTargets || [];
         return SKILL_FIELDS.map(([field, label]) => {
             const skill = this.form.skills.find((s) => s.field === field);
-            return { field, key: `${field}_${this.formRenderKey}`, label, value: skill ? skill.value : null };
+            const isTarget = targets.includes(field);
+            return {
+                field,
+                key: `${field}_${this.formRenderKey}`,
+                label,
+                value: skill && skill.value ? skill.value : SKILL_BLANK,
+                disabled: this.isSkillDisabled || !isTarget,
+                required: this.isSkillRequired && isTarget
+            };
         });
+    }
+
+    // 新規時のスキルの初期値：入力可の科目（対象税目）を「3」とする
+    defaultSkills() {
+        return this.skillItems.filter((s) => !s.disabled).map((s) => ({ field: s.field, value: SKILL_DEFAULT }));
     }
 
     // html の for:each で使用し、key が変わると中の入力項目が再作成される

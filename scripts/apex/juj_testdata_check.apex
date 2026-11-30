@@ -1,7 +1,7 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 件数確認スクリプト
 // 実行：sf apex run --file scripts/apex/juj_testdata_check.apex --target-org <alias>
-// 期待値：どちらの版も 38件（JSON 版 応募明細 2・割当 2／時間帯1件版 応募明細 1・割当 3）
+// 期待値：時間帯1件版 40件（時間帯1件版 応募明細 1・割当 3）
 // =====================================================================
 
 // ---------- テストデータのキー（固定値）----------
@@ -9,8 +9,8 @@
 // ※ org の既存データと重複する場合はここを変更する。insert・reset・delete・check の4本とも同じ値にすること
 String NENDO = '2026';
 List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '9990004', '9990005', '9990006', '9990007', '9990008' }; // 事業 A〜H
-List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004' }; // 会員の登録番号
-List<String> SODANIN_NOS = new List<String>{ 'T900001', 'T900002' }; // 相談員番号
+List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004', 'T100005' }; // 会員の登録番号
+List<String> SODANIN_NOS = new List<String>{ 'T900001', 'T900002', 'T900003' }; // 相談員番号
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
 List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
@@ -29,7 +29,7 @@ Integer ouboMeisai = [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_M
 Integer wariate = [SELECT COUNT() FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jigyo__c IN :jigyos];
 
 System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（2）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
-    + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（4）、相談員 ' + sodanins.size() + '（2）、応募 ' + oubos.size()
+    + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（5）、相談員 ' + sodanins.size() + '（3）、応募 ' + oubos.size()
     + '（7）、応募明細 ' + ouboMeisai + '（JSON 版 2／時間帯1件版 1）、割当 ' + wariate + '（JSON 版 2／時間帯1件版 3）');
 
 // 081 の割当人数の確認用（事業A の割当の一覧）

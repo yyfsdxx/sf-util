@@ -190,7 +190,7 @@ public with sharing class Juj_OubojouhoukensakuModelController {
 
         List<String> memberConds = new List<String>{ 'Oubo_Kaiin__c != null' };
         addRange(memberConds, binds, 'Oubo_Kaiin__r.Kaii_Toroku_No__c', 'torokuNo', cond.torokuNoFrom, cond.torokuNoTo);
-        addRange(memberConds, binds, 'Oubo_Kaiin__r.Account.Jims_Sibu_Code__c', 'shibuCode', cond.shibuCodeFrom, cond.shibuCodeTo);
+        addRange(memberConds, binds, 'Oubo_Kaiin__r.Kaii_Sibu__r.Jims_Sibu_Code__c', 'shibuCode', cond.shibuCodeFrom, cond.shibuCodeTo);
         if (namePattern != null) {
             memberConds.add('Oubo_Kaiin__r.Name LIKE :namePattern');
         }

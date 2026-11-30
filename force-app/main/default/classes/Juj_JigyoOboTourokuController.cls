@@ -48,6 +48,19 @@ public with sharing class Juj_JigyoOboTourokuController {
         'Oubo_Skill_Zoyo_Zei__c' // 贈与税
     };
 
+    // スキル（8科目）の項目 → 従事事業の対象税目フラグ（チェックボックス。ON の科目のみ入力可）
+    @TestVisible
+    private static final Map<String, String> SKILL_TARGET_FIELDS = new Map<String, String>{
+        'Oubo_Skill_Syotoku_Zei__c' => 'Juji_Skill_Syotoku_Zei__c', // 所得税
+        'Oubo_Skill_Kaisyaho__c' => 'Juji_Skill_Kaisyaho__c', // 会社法
+        'Oubo_Skill_Hojin_Zei__c' => 'Juji_Skill_Hojin_Zei__c', // 法人税
+        'Oubo_Skill_Zaimu_Kaikei__c' => 'Juji_Skill_Zaimu_Kaikei__c', // 財務会計
+        'Oubo_Skill_Sisan_Zei__c' => 'Juji_Skill_Sisan_Zei__c', // 資産税
+        'Oubo_Skill_Joto_Sanrin__c' => 'Juji_Skill_Joto_Sanrin__c', // 譲渡・山林
+        'Oubo_Skill_Syohi_Zei__c' => 'Juji_Skill_Syohi_Zei__c', // 消費税
+        'Oubo_Skill_Zoyo_Zei__c' => 'Juji_Skill_Zoyo_Zei__c' // 贈与税
+    };
+
     // メッセージ（{メッセージID, 文言}）。末尾は 4.入力チェックの No.【要確認 QA-20】ID は暫定
     @TestVisible
     private static final List<String> E_JIGYO_NOT_FOUND = new List<String>{ 'JUJ080-E001', '従事事業が存在しません。' }; // No.16
@@ -55,6 +68,12 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final List<String> E_JUJISHA_NOT_FOUND = new List<String>{ 'WLP007-0009', '従事者が存在しません。' }; // No.17
     @TestVisible
     private static final List<String> E_NO_JISSHIBI = new List<String>{ 'JUJ080-E002', '実施日が登録されていません。' }; // No.14
+    // 【要確認】メッセージ ID・文言は暫定
+    @TestVisible
+    private static final List<String> E_TAIKAI = new List<String>{
+        'JUJ080-E005',
+        '従事可能日に退会日（相談員は退任日）より後の日付が含まれています。'
+    }; // No.17-2
     @TestVisible
     private static final List<String> E_ALREADY_EXISTS = new List<String>{
         'JUJ080-E003',
@@ -78,9 +97,9 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final String FLAG_ON = '1';
 
     @TestVisible
-    private static final String REQUIRED_ON = '必須'; // 必須入力フラグ（ほかに「省略可」）
+    private static final String REQUIRED_ON = '1'; // 必須入力フラグの API 参照名（1＝必須、0＝省略可）
     @TestVisible
-    private static final String OPTIONAL_OFF = '禁止'; // 任意入力フラグ（ほかに「許可」）
+    private static final String OPTIONAL_OFF = '0'; // 任意入力フラグの API 参照名（0＝禁止、1＝許可）
 
     // 共通部品の引数
     private static final String OBO_OBJECT_NAME = 'Juji_Jigyo_Oubo__c'; // 排他チェックの対象
@@ -179,12 +198,13 @@ public with sharing class Juj_JigyoOboTourokuController {
     }
 
     /**
-     * 従事事業の状態チェック（4.入力チェック No.14・No.15）
+     * 従事事業の状態チェック（4.入力チェック No.14・No.15・No.18）
      * 従事可能日入力（checkJisshibi = true）：実施日の有無・一括割当実行中
-     * 登録の確認前（checkJisshibi = false）：一括割当実行中（登録処理内でも再チェックする）
+     *   追加モードの場合（jujishaNo を指定）は二重登録もチェックする（登録時にエラーとなるため、従事可能日を入力させない）
+     * 登録の確認前（checkJisshibi = false、jujishaNo = null）：一括割当実行中（登録処理内でも再チェックする）
      */
     @AuraEnabled
-    public static void checkJigyo(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo, Boolean checkJisshibi) {
+    public static void checkJigyo(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo, Boolean checkJisshibi, String jujishaNo) {
         try {
             // 従事事業の存在は画面でもチェック済み（サーバ側は防御用）
             Juji_Jigyo__c jigyo = selectJigyo(toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo), false);
@@ -195,6 +215,16 @@ public with sharing class Juj_JigyoOboTourokuController {
                 throw error(E_NO_JISSHIBI);
             }
             checkBulkAssigning(jigyo.Id);
+            // 二重登録：追加モードで、同じ事業に同じ従事者の応募がある場合はエラー（従事者の存在は画面でもチェック済み）
+            if (String.isNotBlank(jujishaNo)) {
+                JujishaInfo jujisha = findJujisha(jujishaNo);
+                if (jujisha == null) {
+                    throw error(E_JUJISHA_NOT_FOUND);
+                }
+                if (selectApplicationByJujisha(jigyo.Id, jujisha) != null) {
+                    throw error(E_ALREADY_EXISTS);
+                }
+            }
         } catch (JujiOboException e) {
             throw toAuraException(e);
         }
@@ -221,6 +251,7 @@ public with sharing class Juj_JigyoOboTourokuController {
             if (jujisha == null) {
                 throw error(E_JUJISHA_NOT_FOUND);
             }
+            checkTaikai(jujisha, request.kanoubiDates);
             // 変更モードは応募をロックしてから取得する（応募明細の排他チェックから登録までの間に、明細が変更されないようにする）
             if (!isAdd) {
                 lockApplication(jigyo.Id, jujisha);
@@ -434,7 +465,8 @@ public with sharing class Juj_JigyoOboTourokuController {
             ' Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c, Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c,' +
             ' Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c, Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c,' +
             ' Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c, Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c,' +
-            ' Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c, Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c' +
+            ' Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c, Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c, ' +
+            String.join(SKILL_TARGET_FIELDS.values(), ', ') +
             ' FROM Juji_Jigyo__c' +
             ' WHERE Juji_Juji_Jigyo_No__c = :jigyoNo' +
             ' AND Juji_Juji_Basyo_Master__r.JujM_Juji_Basyo_No__c = :basyoNo' +
@@ -467,11 +499,12 @@ public with sharing class Juj_JigyoOboTourokuController {
         if (String.isBlank(jujishaNo)) {
             return null;
         }
-        // 会員：支部コード・支部名は事務所・法人から、事務所住所・電話番号・FAX番号は会員から取得する
+        // 会員：支部コード・支部名は支部（参照）Kaii_Sibu__c の事務所・法人から、事務所住所・電話番号・FAX番号は会員から取得する
+        // （AccountId は会員の事務所・法人であり、支部ではない）
         List<Contact> members = [
             SELECT Id, Kaii_Toroku_No__c, Name, Kaii_Kaiin_Name_Furigana_Sei__c, Kaii_Kaiin_Name_Furigana_Mei__c,
-                Account.Jims_Sibu_Code__c, Account.Jims_Sibu_Name__c,
-                Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c
+                Kaii_Sibu__r.Jims_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c,
+                Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, Kaii_Taikai_Nengapi__c
             FROM Contact
             WHERE Kaii_Toroku_No__c = :jujishaNo
             WITH USER_MODE
@@ -485,17 +518,18 @@ public with sharing class Juj_JigyoOboTourokuController {
             info.jujishaNo = m.Kaii_Toroku_No__c;
             info.name = m.Name;
             info.furigana = joinName(m.Kaii_Kaiin_Name_Furigana_Sei__c, m.Kaii_Kaiin_Name_Furigana_Mei__c);
-            info.shibuCode = m.Account?.Jims_Sibu_Code__c;
-            info.shibuName = m.Account?.Jims_Sibu_Name__c;
+            info.shibuCode = m.Kaii_Sibu__r?.Jims_Sibu_Code__c;
+            info.shibuName = m.Kaii_Sibu__r?.Jims_Sibu_Name__c;
             info.address = m.Kaii_Jimusyo_Syozaiti__c;
             info.tel = m.Kaii_Jimusyo_Tel_No__c;
             info.fax = m.Kaii_Jimusyo_Fax_No__c;
+            info.taikaiDate = m.Kaii_Taikai_Nengapi__c;
             return info;
         }
         // 相談員：支部コード・支部名は空白
         List<Soudanin_Master__c> sodanins = [
             SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c, SouM_Sodanin_Name_Furigana__c,
-                SouM_Jimusyo_Jusyo__c, SouM_Jimusyo_Tel_No__c, SouM_Jimusyo_Fax_No__c
+                SouM_Jimusyo_Jusyo__c, SouM_Jimusyo_Tel_No__c, SouM_Jimusyo_Fax_No__c, SouM_Tainin_Nengapi__c
             FROM Soudanin_Master__c
             WHERE SouM_Sodanin_No__c = :jujishaNo
             WITH USER_MODE
@@ -512,6 +546,7 @@ public with sharing class Juj_JigyoOboTourokuController {
             info.address = s.SouM_Jimusyo_Jusyo__c;
             info.tel = s.SouM_Jimusyo_Tel_No__c;
             info.fax = s.SouM_Jimusyo_Fax_No__c;
+            info.taikaiDate = s.SouM_Tainin_Nengapi__c;
             return info;
         }
         return null;
@@ -777,6 +812,13 @@ public with sharing class Juj_JigyoOboTourokuController {
         ctrl.optionalSkillNote = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c != OPTIONAL_OFF;
         ctrl.optionalChosho = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c != OPTIONAL_OFF;
         ctrl.optionalSodanKamoku = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c != OPTIONAL_OFF;
+        // スキルの対象税目：対象税目フラグが ON の科目（応募の項目名。画面の表示順）
+        ctrl.skillTargets = new List<String>();
+        for (String field : SKILL_FIELDS) {
+            if (jigyo.get(SKILL_TARGET_FIELDS.get(field)) == true) {
+                ctrl.skillTargets.add(field);
+            }
+        }
         return ctrl;
     }
 
@@ -787,6 +829,22 @@ public with sharing class Juj_JigyoOboTourokuController {
 
     // ==================== 共通部品のチェック ====================
     // 一括割当実行中の場合はエラー
+    // 退会チェック：時間帯を選択した従事可能日に、退会日（相談員は退任日）より後の日付があればエラー（同日は可、退会日が空ならチェックしない）
+    @TestVisible
+    private static void checkTaikai(JujishaInfo jujisha, List<KanoubiDate> kanoubiDates) {
+        if (jujisha.taikaiDate == null || kanoubiDates == null) {
+            return;
+        }
+        for (KanoubiDate kanoubi : kanoubiDates) {
+            if (kanoubi.timeSlots == null || kanoubi.timeSlots.isEmpty() || String.isBlank(kanoubi.kanoubiDate)) {
+                continue;
+            }
+            if (Date.valueOf(kanoubi.kanoubiDate) > jujisha.taikaiDate) {
+                throw error(E_TAIKAI);
+            }
+        }
+    }
+
     private static void checkBulkAssigning(Id jigyoId) {
         Juj_CommonController.checkIkkatsuExecution(jigyoId, NO_CHECK_KEYS);
     }
@@ -882,6 +940,8 @@ public with sharing class Juj_JigyoOboTourokuController {
         public Boolean optionalSkillNote;
         public Boolean optionalChosho;
         public Boolean optionalSodanKamoku;
+        // スキルの対象税目（応募の項目名）。対象外の科目は入力不可
+        public List<String> skillTargets;
     }
 
     public class JujishaInfo {
@@ -896,6 +956,8 @@ public with sharing class Juj_JigyoOboTourokuController {
         public String fax;
         // 会員ID または相談員ID（画面には返さない）
         public transient Id recordId;
+        // 退会年月日（会員）または退任年月日（相談員）（画面には返さない）
+        public transient Date taikaiDate;
     }
 
     public class LoadApplicationResult {

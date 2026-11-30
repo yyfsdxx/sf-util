@@ -126,7 +126,8 @@ private class Juj_JigyoCsvRegisterControllerTest {
             lineNo,
             jigyoNo,
             new Map<String, String>{ 'jigyoName' => '新しい事業', 'sibuCode' => SIBU_CODE, 'jigyoKubun' => '001', 'syakinHoho' => '0', 'kotuhiHoho' => '0' },
-            new Map<String, String>{ 'jigyoKubun' => '001', 'syakinHoho' => '0', 'kotuhiHoho' => '0', 'sibuUserSosa' => '2' } // 従事事業の選択リストはコード（D-53）
+            // 従事事業の選択リストはコード（D-53）。対象税目フラグはチェックボックス（true／false。「42」）
+            new Map<String, String>{ 'jigyoKubun' => '001', 'syakinHoho' => '0', 'kotuhiHoho' => '0', 'sibuUserSosa' => '2', 'taisyoSyotoku' => 'true', 'taisyoHojin' => 'false' }
         );
     }
 
@@ -227,7 +228,8 @@ private class Juj_JigyoCsvRegisterControllerTest {
         Assert.isTrue(results[0].registered, errorKeys(results[0]));
         Juji_Jigyo__c j = [
             SELECT Id, Juji_Sakusei_Sibu_Code__c, Juji_Jimusyo_Hojin__r.Jims_Sibu_Code__c, Juji_Syakingaku_Utizei_Sotozei__c, Juji_Kotuhigaku_Utizei_Sotozei__c,
-                Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c, Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c, Juji_Internet_Bosyu_Kubun__c, Juji_Sibu_User_Sosa__c
+                Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c, Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c, Juji_Internet_Bosyu_Kubun__c, Juji_Sibu_User_Sosa__c,
+                Juji_Skill_Syotoku_Zei__c, Juji_Skill_Hojin_Zei__c, Juji_Skill_Zoyo_Zei__c
             FROM Juji_Jigyo__c
             WHERE Juji_Juji_Jigyo_No__c = :NEW_JIGYO_NO
         ];
@@ -239,6 +241,9 @@ private class Juj_JigyoCsvRegisterControllerTest {
         Assert.areEqual('0', j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c, '省略時 禁止');
         Assert.areEqual('0', j.Juji_Internet_Bosyu_Kubun__c, '省略時 募集しない');
         Assert.areEqual('2', j.Juji_Sibu_User_Sosa__c, '事務局ユーザ：CSV の値');
+        Assert.isTrue(j.Juji_Skill_Syotoku_Zei__c, '対象税目 1：オン');
+        Assert.isFalse(j.Juji_Skill_Hojin_Zei__c, '対象税目 0：オフ');
+        Assert.isFalse(j.Juji_Skill_Zoyo_Zei__c, '対象税目 省略：オフ');
 
         Map<Date, Juji_Jigyo_Meisai__c> meisai = new Map<Date, Juji_Jigyo_Meisai__c>();
         for (Juji_Jigyo_Meisai__c m : [

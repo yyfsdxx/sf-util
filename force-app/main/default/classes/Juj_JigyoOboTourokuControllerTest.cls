@@ -38,7 +38,7 @@ private class Juj_JigyoOboTourokuControllerTest {
             Juji_Internet_Bosyu_Taisyo__c = '限定無し',
             Juji_Jimusyo_Hojin__c = shibu.Id
         );
-        // 会員が参照する事務所・法人（従事事業とは別の支部）
+        // 会員の支部（Kaii_Sibu__c）。従事事業とは別の支部
         Account office = new Account(Name = 'テスト税理士事務所', Jims_Sibu_Code__c = '002', Jims_Sibu_Name__c = '西支部');
         insert office;
         // Name はロケールにより姓名の順序が変わるため、姓のみに氏名全体を設定する
@@ -47,7 +47,8 @@ private class Juj_JigyoOboTourokuControllerTest {
             LastName = 'テスト 太郎',
             Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト',
             Kaii_Kaiin_Name_Furigana_Mei__c = 'タロウ',
-            AccountId = office.Id,
+            AccountId = shibu.Id, // 事務所・法人は支部と別にして、支部が Kaii_Sibu__c から取得されることを確認する
+            Kaii_Sibu__c = office.Id,
             Kaii_Jimusyo_Syozaiti__c = '東京都千代田区1-1-1',
             Kaii_Jimusyo_Tel_No__c = '03-0000-0000',
             Kaii_Jimusyo_Fax_No__c = '03-0000-0001'
@@ -236,6 +237,8 @@ private class Juj_JigyoOboTourokuControllerTest {
         Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalSkillNote'));
         Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalChosho'));
         Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalSodanKamoku'));
+        // 対象税目フラグがすべて OFF の場合は対象の科目なし
+        Assert.areEqual(0, ((List<Object>) get(r, 'jigyo.inputControl.skillTargets')).size());
     }
 
     // 入力フラグによる入力制御
@@ -243,13 +246,15 @@ private class Juj_JigyoOboTourokuControllerTest {
     static void getJigyo_inputControlByFlags() {
         Juji_Jigyo__c j = jigyo();
         j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = Juj_JigyoOboTourokuController.REQUIRED_ON;
-        j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '省略可';
+        j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '0'; // 省略可
         j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = Juj_JigyoOboTourokuController.REQUIRED_ON;
         j.Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = Juj_JigyoOboTourokuController.REQUIRED_ON;
         j.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = Juj_JigyoOboTourokuController.OPTIONAL_OFF;
-        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '許可';
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '1'; // 許可
         j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = Juj_JigyoOboTourokuController.OPTIONAL_OFF;
         j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = Juj_JigyoOboTourokuController.OPTIONAL_OFF;
+        j.Juji_Skill_Syotoku_Zei__c = true; // 所得税
+        j.Juji_Skill_Zoyo_Zei__c = true; // 贈与税
         update j;
 
         Map<String, Object> r = Juj_JigyoOboTourokuController.getJigyo(JIGYO_NO, BASYO_NO, NENDO);
@@ -261,6 +266,11 @@ private class Juj_JigyoOboTourokuControllerTest {
         Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalSkillNote'));
         Assert.areEqual(false, get(r, 'jigyo.inputControl.optionalChosho'));
         Assert.areEqual(false, get(r, 'jigyo.inputControl.optionalSodanKamoku'));
+        // 対象税目フラグが ON の科目のみ（画面の表示順）
+        Assert.areEqual(
+            new List<Object>{ 'Oubo_Skill_Syotoku_Zei__c', 'Oubo_Skill_Zoyo_Zei__c' },
+            (List<Object>) get(r, 'jigyo.inputControl.skillTargets')
+        );
     }
 
     // 応募なしは最終受付番号が空白
@@ -399,7 +409,7 @@ private class Juj_JigyoOboTourokuControllerTest {
     @IsTest
     static void checkJigyo_kanoubi_noJisshibi_error() {
         try {
-            Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true);
+            Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true, null);
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
             Assert.areEqual(Juj_JigyoOboTourokuController.E_NO_JISSHIBI[1], e.getMessage());
@@ -413,15 +423,57 @@ private class Juj_JigyoOboTourokuControllerTest {
             Juji_Meisai_Juji_Jigyo__c = jigyo().Id,
             Juji_Meisai_Jisi_Nengapi__c = Date.newInstance(2026, 11, 1)
         );
-        Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true);
+        Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true, null);
         Assert.isTrue(true, '例外が発生しないこと');
+    }
+
+    // 従事可能日入力・追加モードで同じ従事者の応募がある場合は二重登録エラー
+    @IsTest
+    static void checkJigyo_kanoubi_alreadyExists_error() {
+        insert new Juji_Jigyo_Meisai__c(
+            Juji_Meisai_Juji_Jigyo__c = jigyo().Id,
+            Juji_Meisai_Jisi_Nengapi__c = Date.newInstance(2026, 11, 1)
+        );
+        createMemberApplication(1);
+        try {
+            Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true, MEMBER_NO);
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_ALREADY_EXISTS[1], e.getMessage());
+        }
+    }
+
+    // 従事可能日入力・追加モードで応募がない従事者はエラーにならない
+    @IsTest
+    static void checkJigyo_kanoubi_noApplication_ok() {
+        insert new Juji_Jigyo_Meisai__c(
+            Juji_Meisai_Juji_Jigyo__c = jigyo().Id,
+            Juji_Meisai_Jisi_Nengapi__c = Date.newInstance(2026, 11, 1)
+        );
+        Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true, MEMBER_NO);
+        Assert.isTrue(true, '例外が発生しないこと');
+    }
+
+    // 従事可能日入力・従事者が存在しない場合はエラー（防御用）
+    @IsTest
+    static void checkJigyo_kanoubi_jujishaNotFound_error() {
+        insert new Juji_Jigyo_Meisai__c(
+            Juji_Meisai_Juji_Jigyo__c = jigyo().Id,
+            Juji_Meisai_Jisi_Nengapi__c = Date.newInstance(2026, 11, 1)
+        );
+        try {
+            Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, true, 'X999999');
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_JUJISHA_NOT_FOUND[1], e.getMessage());
+        }
     }
 
     // 従事可能日入力・事業なしはエラー
     @IsTest
     static void checkJigyo_kanoubi_jigyoNotFound_error() {
         try {
-            Juj_JigyoOboTourokuController.checkJigyo(WRONG_JIGYO_NO, BASYO_NO, NENDO, true);
+            Juj_JigyoOboTourokuController.checkJigyo(WRONG_JIGYO_NO, BASYO_NO, NENDO, true, null);
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
             Assert.areEqual(Juj_JigyoOboTourokuController.E_JIGYO_NOT_FOUND[1], e.getMessage());
@@ -480,6 +532,62 @@ private class Juj_JigyoOboTourokuControllerTest {
         } catch (AuraHandledException e) {
             Assert.areEqual(Juj_JigyoOboTourokuController.E_ALREADY_EXISTS[1], e.getMessage());
         }
+    }
+
+    // 退会チェック：会員の退会日より後の従事可能日（2026-11-08）があればエラー
+    @IsTest
+    static void saveApplication_memberTaikai_error() {
+        Contact m = [SELECT Id FROM Contact WHERE Kaii_Toroku_No__c = :MEMBER_NO LIMIT 1];
+        m.Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 7);
+        update m;
+        try {
+            save(addRequest(MEMBER_NO));
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_TAIKAI[1], e.getMessage());
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '登録しないこと');
+    }
+
+    // 退会チェック：退会日と同日（最後の従事可能日 2026-11-08）は登録できる
+    @IsTest
+    static void saveApplication_memberTaikai_sameDay_ok() {
+        Contact m = [SELECT Id FROM Contact WHERE Kaii_Toroku_No__c = :MEMBER_NO LIMIT 1];
+        m.Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 8);
+        update m;
+        save(addRequest(MEMBER_NO));
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
+    }
+
+    // 退会チェック：相談員は退任日で判定する
+    @IsTest
+    static void saveApplication_sodaninTainin_error() {
+        Soudanin_Master__c s = [SELECT Id FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c = :SODANIN_NO LIMIT 1];
+        s.SouM_Tainin_Nengapi__c = Date.newInstance(2026, 11, 1);
+        update s;
+        try {
+            save(addRequest(SODANIN_NO));
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_TAIKAI[1], e.getMessage());
+        }
+    }
+
+    // 退会チェック：退会日が空、時間帯のない日付はチェックしない
+    @IsTest
+    static void checkTaikai_noCheck() {
+        Juj_JigyoOboTourokuController.JujishaInfo jujisha = new Juj_JigyoOboTourokuController.JujishaInfo();
+        Juj_JigyoOboTourokuController.KanoubiDate noSlot = new Juj_JigyoOboTourokuController.KanoubiDate();
+        noSlot.kanoubiDate = '2026-12-01';
+        List<Juj_JigyoOboTourokuController.KanoubiDate> dates = new List<Juj_JigyoOboTourokuController.KanoubiDate>{
+            noSlot,
+            kanoubi('2026-12-01', '10:00', '11:00')
+        };
+        Juj_JigyoOboTourokuController.checkTaikai(jujisha, dates); // 退会日なし
+        jujisha.taikaiDate = Date.newInstance(2026, 11, 30);
+        Juj_JigyoOboTourokuController.checkTaikai(jujisha, null);
+        Juj_JigyoOboTourokuController.checkTaikai(jujisha, new List<Juj_JigyoOboTourokuController.KanoubiDate>{ noSlot }); // 時間帯なし
+        Assert.isNotNull(jujisha, 'エラーにならないこと');
     }
 
     // 変更モードで受付番号0は採番
@@ -660,7 +768,7 @@ private class Juj_JigyoOboTourokuControllerTest {
     // 登録・正常
     @IsTest
     static void checkJigyo_save_ok() {
-        Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, false);
+        Juj_JigyoOboTourokuController.checkJigyo(JIGYO_NO, BASYO_NO, NENDO, false, null);
         Assert.isTrue(true, '例外が発生しないこと');
     }
 
@@ -668,7 +776,7 @@ private class Juj_JigyoOboTourokuControllerTest {
     @IsTest
     static void checkJigyo_save_jigyoNotFound_error() {
         try {
-            Juj_JigyoOboTourokuController.checkJigyo(WRONG_JIGYO_NO, BASYO_NO, NENDO, false);
+            Juj_JigyoOboTourokuController.checkJigyo(WRONG_JIGYO_NO, BASYO_NO, NENDO, false, null);
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
             Assert.areEqual(Juj_JigyoOboTourokuController.E_JIGYO_NOT_FOUND[1], e.getMessage());

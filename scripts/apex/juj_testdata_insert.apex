@@ -1,21 +1,21 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 登録スクリプト
-// 内容：`20 単体テスト データ（作業用）` の 38件（時間帯1件版・JSON 版とも）
+// 内容：`20 単体テスト データ（作業用）` の 40件（時間帯1件版）
 // 実行：sf apex run --file scripts/apex/juj_testdata_insert.apex --target-org <alias>
 // ※ 登録のみ行う。キーが一致するデータが既にある場合はエラーで中断する（作り直す場合は juj_testdata_reset.apex）
 // ※ エラーの場合はすべて取り消される（エラーメッセージに対象の項目・入力規則が表示される）
 // =====================================================================
 
 // 時間帯1件版（応募明細・割当を1件＝1時間帯で登録）の場合は true
-Boolean SLOT_VERSION = false;
+Boolean SLOT_VERSION = true;
 
 // ---------- テストデータのキー（固定値）----------
 // ※ 前方一致（LIKE）は使わず、以下の値に完全一致するデータだけを登録・削除・確認する
 // ※ org の既存データと重複する場合はここを変更する。insert・reset・delete・check の4本とも同じ値にすること
 String NENDO = '2026';
 List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '9990004', '9990005', '9990006', '9990007', '9990008' }; // 事業 A〜H
-List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004' }; // 会員の登録番号
-List<String> SODANIN_NOS = new List<String>{ 'T900001', 'T900002' }; // 相談員番号
+List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004', 'T100005' }; // 会員の登録番号
+List<String> SODANIN_NOS = new List<String>{ 'T900001', 'T900002', 'T900003' }; // 相談員番号
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
 List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
@@ -62,12 +62,12 @@ insert new List<Juji_Basyo_Master__c>{ bs1, bs2 };
 Map<String, Juji_Jigyo__c> jigyo = new Map<String, Juji_Jigyo__c>();
 List<List<String>> jigyoDefs = new List<List<String>>{
     // 記号, 従事事業No., 従事事業名, 謝金支払方法
-    new List<String>{ 'A', JIGYO_NOS[0], 'テスト事業A（基本）', '0' },
-    new List<String>{ 'B', JIGYO_NOS[1], 'テスト事業B（実施日なし）', '0' },
-    new List<String>{ 'C', JIGYO_NOS[2], 'テスト事業C（必須多）', '0' },
-    new List<String>{ 'D', JIGYO_NOS[3], 'テスト事業D（可能日必須）', '0' },
-    new List<String>{ 'E', JIGYO_NOS[4], 'テスト事業E（スキル不可）', '0' },
-    new List<String>{ 'F', JIGYO_NOS[5], 'テスト事業F（他支部）', '0' },
+    new List<String>{ 'A', JIGYO_NOS[0], 'テスト事業A（基本）', '謝金無' },
+    new List<String>{ 'B', JIGYO_NOS[1], 'テスト事業B（実施日なし）', '謝金無' },
+    new List<String>{ 'C', JIGYO_NOS[2], 'テスト事業C（必須多）', '謝金無' },
+    new List<String>{ 'D', JIGYO_NOS[3], 'テスト事業D（可能日必須）', '謝金無' },
+    new List<String>{ 'E', JIGYO_NOS[4], 'テスト事業E（スキル不可）', '謝金無' },
+    new List<String>{ 'F', JIGYO_NOS[5], 'テスト事業F（他支部）', '謝金無' },
     new List<String>{ 'G', JIGYO_NOS[6], 'テスト事業G（未採番のみ）', '現金' },
     new List<String>{ 'H', JIGYO_NOS[7], 'テスト事業H（全削除用）', '現金' }
 };
@@ -80,30 +80,43 @@ for (List<String> d : jigyoDefs) {
         Juji_Jimusyo_Hojin__c = isF ? acc2.Id : acc1.Id,
         Juji_Juji_Basyo_Master__c = isF ? bs2.Id : bs1.Id,
         Juji_Syakin_Siharai_Hoho__c = d[3],
-        Juji_Kotuhi_Siharai_Hoho__c = '0',
-        Juji_Internet_Bosyu_Kubun__c = '1',
+        Juji_Kotuhi_Siharai_Hoho__c = '交通費無',
+        Juji_Internet_Bosyu_Kubun__c = '募集する',
         Juji_Internet_Bosyu_Kikan_From__c = Date.newInstance(2026, 10, 1),
         Juji_Internet_Bosyu_Kikan_To__c = Date.newInstance(2026, 12, 31),
-        Juji_Internet_Bosyu_Taisyo__c = '0'
+        Juji_Internet_Bosyu_Taisyo__c = '限定無し'
     );
-    if (d[3] != '0') { // 謝金支払方法 0：謝金無
+    if (d[3] != '謝金無') {
         j.Juji_Syakingaku__c = 10000;
-        j.Juji_Syakin_Tani_Kubun__c = '0';
-        j.Juji_Syakingaku_Utizei_Sotozei__c = '0';
-        j.Juji_Siharai_Tyosyo_Kubun_Syakin__c = '24';
+        j.Juji_Syakin_Tani_Kubun__c = '日数単位';
+        j.Juji_Syakingaku_Utizei_Sotozei__c = '外税';
+        j.Juji_Siharai_Tyosyo_Kubun_Syakin__c = '相談謝金';
     }
     jigyo.put(d[0], j);
 }
 // 入力フラグ（事業C・D・E）
-jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = '1';
-jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = '1';
-jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '1';
-jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '0';
-jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '0';
-jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '0';
-jigyo.get('D').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '1';
-jigyo.get('E').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '0';
-jigyo.get('E').Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '0';
+jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = '1'; // 必須
+jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = '1'; // 必須
+jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '1'; // 必須
+jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '0'; // 禁止
+jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '0'; // 禁止
+jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '0'; // 禁止
+jigyo.get('D').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '1'; // 必須
+jigyo.get('E').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '0'; // 省略可
+jigyo.get('E').Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '0'; // 禁止
+// スキルの対象税目（8科目）：事業C は 所得税・法人税・消費税 のみ、事業E（スキル入力不可）はなし、その他は8科目すべて
+List<String> SKILL_TARGET_FIELDS = new List<String>{
+    'Juji_Skill_Syotoku_Zei__c', 'Juji_Skill_Hojin_Zei__c', 'Juji_Skill_Sisan_Zei__c', 'Juji_Skill_Syohi_Zei__c',
+    'Juji_Skill_Kaisyaho__c', 'Juji_Skill_Zaimu_Kaikei__c', 'Juji_Skill_Joto_Sanrin__c', 'Juji_Skill_Zoyo_Zei__c'
+};
+for (String key : jigyo.keySet()) {
+    for (String field : SKILL_TARGET_FIELDS) {
+        jigyo.get(key).put(field, key != 'C' && key != 'E');
+    }
+}
+jigyo.get('C').Juji_Skill_Syotoku_Zei__c = true; // 所得税
+jigyo.get('C').Juji_Skill_Hojin_Zei__c = true; // 法人税
+jigyo.get('C').Juji_Skill_Syohi_Zei__c = true; // 消費税
 insert jigyo.values();
 
 // ---------- 4. 従事事業明細（実施日）----------
@@ -151,7 +164,10 @@ Contact m4 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[3], LastName = 'テスト
 Database.DMLOptions allowDup = new Database.DMLOptions();
 allowDup.DuplicateRuleHeader.allowSave = true; // 重複ルールの警告を無視して登録する
 allowDup.OptAllOrNone = true;
-Database.insert(new List<Contact>{ m1, m2, m3, m4 }, allowDup);
+// 退会者（退会年月日 2026/11/05。080 退会チェック確認用：事業A の 11/03 は可、11/10 はエラー）
+Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = 'テスト 退会', AccountId = acc1.Id, Kaii_Sibu__c = acc1.Id,
+    Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'タイカイ', Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 5));
+Database.insert(new List<Contact>{ m1, m2, m3, m4, m5 }, allowDup);
 
 // ---------- 6. 相談員マスタ ----------
 Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[0], SouM_Sodanin_Name__c = 'テスト 花子',
@@ -159,7 +175,10 @@ Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[
 Soudanin_Master__c s2 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[1], SouM_Sodanin_Name__c = 'テスト 一郎相談',
     SouM_Sodanin_Name_Furigana__c = 'テスト イチロウソウダン', SouM_Jimusyo_Jusyo__c = '京都府京都市2-2-2',
     SouM_Jimusyo_Tel_No__c = '075-000-0002', SouM_Jimusyo_Fax_No__c = '075-000-1002');
-Database.insert(new List<Soudanin_Master__c>{ s1, s2 }, allowDup);
+// 退任者（退任年月日 2026/11/05。会員の退会者と同じ確認用）
+Soudanin_Master__c s3 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[2], SouM_Sodanin_Name__c = 'テスト 退任',
+    SouM_Sodanin_Name_Furigana__c = 'テスト タイニン', SouM_Tainin_Nengapi__c = Date.newInstance(2026, 11, 5));
+Database.insert(new List<Soudanin_Master__c>{ s1, s2, s3 }, allowDup);
 
 // ---------- 7. 従事事業応募 ----------
 Juji_Jigyo_Oubo__c ob1 = newOubo(jigyo.get('A').Id, m2.Id, null, 1, 'Mon,Wed');

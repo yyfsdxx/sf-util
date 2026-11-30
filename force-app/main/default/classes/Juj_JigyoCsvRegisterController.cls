@@ -300,6 +300,15 @@ public with sharing class Juj_JigyoCsvRegisterController {
                 Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = apiOr(r, 'hisuKiboNisu', HISU_DEFAULT),
                 Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = apiOr(r, 'hisuSkill', HISU_DEFAULT),
                 Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = apiOr(r, 'niniSkill', NINI_DEFAULT),
+                // スキルの対象税目フラグ（チェックボックス。1：オン、0・空：オフ。「42」）
+                Juji_Skill_Syotoku_Zei__c = api(r, 'taisyoSyotoku') == 'true',
+                Juji_Skill_Hojin_Zei__c = api(r, 'taisyoHojin') == 'true',
+                Juji_Skill_Sisan_Zei__c = api(r, 'taisyoSisan') == 'true',
+                Juji_Skill_Syohi_Zei__c = api(r, 'taisyoSyohi') == 'true',
+                Juji_Skill_Kaisyaho__c = api(r, 'taisyoKaisyaho') == 'true',
+                Juji_Skill_Zaimu_Kaikei__c = api(r, 'taisyoZaimu') == 'true',
+                Juji_Skill_Joto_Sanrin__c = api(r, 'taisyoJoto') == 'true',
+                Juji_Skill_Zoyo_Zei__c = api(r, 'taisyoZoyo') == 'true',
                 Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = apiOr(r, 'niniSkillToki', NINI_DEFAULT),
                 Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = apiOr(r, 'niniTyosyo', NINI_DEFAULT),
                 Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = apiOr(r, 'niniSodan', NINI_DEFAULT),
@@ -446,7 +455,6 @@ public with sharing class Juj_JigyoCsvRegisterController {
                         Wari_Wriate_Flag__c = apiOr(r, 'wariFlag', FLAG_OFF),
                         Wari_Kakutei_Flag__c = apiOr(r, 'kakuteiFlag', FLAG_OFF),
                         Wari_Juji_Flag__c = jissekiKeys.contains(k) ? FLAG_ON : apiOr(r, 'jujiFlag', FLAG_OFF),
-                        Wari_Konkai_Flag__c = apiOr(r, 'konkaiFlag', FLAG_OFF),
                         Wari_Biko__c = text(r, 'biko')
                     )
                 );

@@ -37,8 +37,9 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         );
         insert jigyo;
 
-        Contact m1 = new Contact(Kaii_Toroku_No__c = '1000001', LastName = '山田 太郎', AccountId = shibu1.Id);
-        Contact m2 = new Contact(Kaii_Toroku_No__c = '1000002', LastName = '佐藤 花子', AccountId = shibu2.Id);
+        // 支部は Kaii_Sibu__c で判定する（AccountId は支部と逆にして、AccountId を見ていないことを確認する）
+        Contact m1 = new Contact(Kaii_Toroku_No__c = '1000001', LastName = '山田 太郎', AccountId = shibu2.Id, Kaii_Sibu__c = shibu1.Id);
+        Contact m2 = new Contact(Kaii_Toroku_No__c = '1000002', LastName = '佐藤 花子', AccountId = shibu1.Id, Kaii_Sibu__c = shibu2.Id);
         insert new List<Contact>{ m1, m2 };
         Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = '9000001', SouM_Sodanin_Name__c = '山田 一郎');
         insert s1;
