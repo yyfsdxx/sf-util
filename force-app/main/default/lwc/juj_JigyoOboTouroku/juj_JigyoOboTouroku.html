@@ -101,8 +101,8 @@
                                         <label class="slds-form-element__label">{labels.jujiBasyoNo}</label>
                                         <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
                                             <div class="slds-col">
-                                                <!-- 従事場所No. を入力すると候補を表示し、選択した従事場所No. を設定する（選択時はフォーカスアウトと同じ処理） -->
-                                                <lightning-record-picker variant="label-hidden" label={labels.jujiBasyoNo} object-api-name="Juji_Basyo_Master__c" display-info={basyoDisplayInfo} matching-info={basyoMatchingInfo} value={basyoRecordId} data-field="jujiBasyoNo" data-required="jigyoKey" onchange={handleBasyoPickerChange}></lightning-record-picker>
+                                                <!-- 入力すると従事場所No. の候補を表示する（選択は任意。フォーカスアウト・候補の選択時に commit） -->
+                                                <c-juj_-basyo-no-combobox label={labels.jujiBasyoNo} value={jigyoKey.jujiBasyoNo} data-field="jujiBasyoNo" data-required="jigyoKey" oncommit={handleJigyoKeyBlur}></c-juj_-basyo-no-combobox>
                                             </div>
                                             <div class="slds-col slds-grow-none">
                                                 <lightning-button label="検索" onclick={handleBasyoSearchClick}></lightning-button>

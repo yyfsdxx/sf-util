@@ -128,14 +128,14 @@
                             <div class="slds-form-element__control slds-grid slds-vertical-align-center">
                                 <div class="slds-col slds-grid slds-vertical-align-center slds-gutters_xx-small">
                                     <div class="slds-col slds-size_4-of-12">
-                                        <lightning-input
-                                            type="text"
-                                            variant="label-hidden"
+                                        <!-- 入力すると従事場所No. の候補を表示する（JUJ080 と同じ。選択は任意） -->
+                                        <c-juj_-basyo-no-combobox
+                                            label={labels.jujiBasyoNo}
                                             value={key.jujiBasyoNo}
                                             data-field="jujiBasyoNo"
-                                            onblur={handleKeyBlur}
+                                            oncommit={handleKeyBlur}
                                             disabled={isInputDisabled}
-                                        ></lightning-input>
+                                        ></c-juj_-basyo-no-combobox>
                                     </div>
                                     <!-- 従事事業基本情報から遷移した場合は非活性 -->
                                     <div class="slds-col slds-grow-none">

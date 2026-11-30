@@ -224,7 +224,6 @@ private class Juj_JigyoOboTourokuControllerTest {
         createMemberApplication(5);
         Map<String, Object> r = Juj_JigyoOboTourokuController.getJigyo(JIGYO_NO, BASYO_NO, NENDO);
         Assert.areEqual('テスト場所', get(r, 'basyoName'));
-        Assert.areEqual(String.valueOf([SELECT Id FROM Juji_Basyo_Master__c LIMIT 1].Id), get(r, 'basyoId'));
         Assert.areEqual('テスト事業', get(r, 'jigyo.jigyoName'));
         Assert.areEqual('001', get(r, 'jigyo.shibuCode'));
         Assert.areEqual('テスト支部', get(r, 'jigyo.shibuName'), '支部名は Jims_Sibu_Name__c（Name ではない）');

@@ -107,7 +107,7 @@ public with sharing class Juj_JigyoOboTourokuController {
 
     /**
      * 従事場所名・従事事業の取得（画面アクション No.2・No.18）
-     * 戻り値：{ basyoId, basyoName, jigyo: { jigyoName, shibuCode, shibuName, lastUketukeNo, inputControl } | null }
+     * 戻り値：{ basyoName, jigyo: { jigyoName, shibuCode, shibuName, lastUketukeNo, inputControl } | null }
      */
     @AuraEnabled
     public static Map<String, Object> getJigyo(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo) {
@@ -115,7 +115,6 @@ public with sharing class Juj_JigyoOboTourokuController {
         JigyoResult result = new JigyoResult();
         if (String.isNotBlank(jigyoKey.jujiBasyoNo)) {
             Juji_Basyo_Master__c basyo = selectBasyo(jigyoKey.jujiBasyoNo);
-            result.basyoId = basyo == null ? null : basyo.Id; // 従事場所No. のレコードピッカーの選択値
             result.basyoName = basyo == null ? null : basyo.JujM_Juji_Basyo_Name__c;
         }
         Juji_Jigyo__c jigyo = selectJigyo(jigyoKey, false);
@@ -920,7 +919,6 @@ public with sharing class Juj_JigyoOboTourokuController {
     }
 
     public class JigyoResult {
-        public Id basyoId;
         public String basyoName;
         public JigyoInfo jigyo;
     }

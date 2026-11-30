@@ -1,0 +1,50 @@
+<template>
+    <!-- SLDS の Lookup（標準のレコードピッカー）と同じ見た目。入力値はテキストのまま（候補の選択は任意） -->
+    <div class="slds-combobox_container">
+        <div class={comboboxClass} aria-expanded={ariaExpanded} aria-haspopup="listbox">
+            <div class="slds-combobox__form-element slds-input-has-icon slds-input-has-icon_right" role="none">
+                <lightning-input
+                    type="text"
+                    variant="label-hidden"
+                    label={label}
+                    value={value}
+                    disabled={disabled}
+                    autocomplete="off"
+                    onchange={handleInput}
+                    onfocus={handleFocus}
+                    onblur={handleBlur}
+                    onkeydown={handleKeyDown}
+                ></lightning-input>
+                <span class="search-icon">
+                    <lightning-icon icon-name="utility:search" size="x-small" alternative-text="検索"></lightning-icon>
+                </span>
+            </div>
+            <template if:true={isOpen}>
+                <!-- mousedown で入力欄のフォーカスが外れないようにする（候補のクリック・スクロール） -->
+                <div class="slds-dropdown slds-dropdown_length-with-icon-7 slds-dropdown_fluid" role="listbox" onmousedown={handleDropdownMouseDown}>
+                    <ul class="slds-listbox slds-listbox_vertical" role="presentation">
+                        <template for:each={optionItems} for:item="option">
+                            <li key={option.id} role="presentation" class="slds-listbox__item">
+                                <div
+                                    class={option.className}
+                                    role="option"
+                                    aria-selected={option.isActive}
+                                    data-index={option.index}
+                                    onclick={handleOptionClick}
+                                >
+                                    <span class="slds-media__figure slds-listbox__option-icon">
+                                        <lightning-icon icon-name="standard:location" size="small" alternative-text="従事場所"></lightning-icon>
+                                    </span>
+                                    <span class="slds-media__body">
+                                        <span class="slds-listbox__option-text slds-listbox__option-text_entity">{option.basyoNo}</span>
+                                        <span class="slds-listbox__option-meta slds-listbox__option-meta_entity">{option.basyoName}</span>
+                                    </span>
+                                </div>
+                            </li>
+                        </template>
+                    </ul>
+                </div>
+            </template>
+        </div>
+    </div>
+</template>
