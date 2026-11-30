@@ -14,8 +14,6 @@ public with sharing class Juj_OubojouhoukensakuModelController {
     private static final String NAME_SODANIN = 'SODANIN'; // 相談員番号 → 相談員氏名
 
     private static final String DATETIME_FORMAT = 'yyyy/MM/dd HH:mm:ss';
-    @TestVisible
-    private static final Integer BASYO_OPTION_MAX = 20; // 従事場所No. の候補の最大件数
 
     // 相関（区間）チェックのメッセージ（{メッセージID, 文言}。{0} は項目名）【要確認 QA-20】ID は暫定
     @TestVisible
@@ -92,36 +90,6 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             return recs.isEmpty() ? null : recs[0].SouM_Sodanin_Name__c;
         }
         return null;
-    }
-
-    /**
-     * 従事場所No. の候補（画面アクション No.36）
-     * 従事場所No. の前方一致で従事場所マスタを検索する（従事場所No. の昇順、最大 BASYO_OPTION_MAX 件）
-     * 戻り値：[{ id, basyoNo, basyoName }]。候補の表示のみに使うため、取得できない場合は画面側で候補を表示しない
-     */
-    @AuraEnabled
-    public static List<Map<String, Object>> searchBasyo(String prefix) {
-        List<Map<String, Object>> options = new List<Map<String, Object>>();
-        if (String.isBlank(prefix)) {
-            return options;
-        }
-        // LIKE の特殊文字（\ % _）は通常の文字として検索する
-        String escaped = prefix.trim().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_');
-        Map<String, Object> binds = new Map<String, Object>{ 'pattern' => escaped + '%' };
-        String soql =
-            'SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c' +
-            ' FROM Juji_Basyo_Master__c' +
-            ' WHERE JujM_Juji_Basyo_No__c LIKE :pattern' +
-            ' ORDER BY JujM_Juji_Basyo_No__c ASC' +
-            ' LIMIT ' + BASYO_OPTION_MAX;
-        for (Juji_Basyo_Master__c basyo : (List<Juji_Basyo_Master__c>) Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE)) {
-            options.add(new Map<String, Object>{
-                'id' => basyo.Id,
-                'basyoNo' => basyo.JujM_Juji_Basyo_No__c,
-                'basyoName' => basyo.JujM_Juji_Basyo_Name__c
-            });
-        }
-        return options;
     }
 
     /**

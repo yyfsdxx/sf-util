@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 初期化スクリプト（削除して再登録）
-// 内容：`20 単体テスト データ（作業用）` の 40件（時間帯1件版）
+// 内容：`20 単体テスト データ（作業用）` の 43件（時間帯1件版）
 // 実行：sf apex run --file scripts/apex/juj_testdata_reset.apex --target-org <alias>
 // ※ テストで変更・削除したデータを、本スクリプトの最新の状態に戻す（キーが一致するデータを削除してから登録する。何度実行しても同じ状態になる）
 // ※ 登録内容は juj_testdata_insert.apex と同じ。登録内容を変更する場合は両方を修正すること
@@ -115,14 +115,18 @@ for (String key : jigyo.keySet()) {
 jigyo.get('C').Juji_Skill_Syotoku_Zei__c = true; // 所得税
 jigyo.get('C').Juji_Skill_Hojin_Zei__c = true; // 法人税
 jigyo.get('C').Juji_Skill_Syohi_Zei__c = true; // 消費税
+// 事業D（スキル任意）は 贈与税 を対象外とする（任意入力で対象外の科目が非活性になることの確認用）
+jigyo.get('D').Juji_Skill_Zoyo_Zei__c = false;
 insert jigyo.values();
 
 // ---------- 4. 従事事業明細（実施日）----------
 // 記号, 事業, 実施日, 募集人数, 開始, 終了, 備考, 実施時間帯明細（JSON）
 List<List<String>> meisaiDefs = new List<List<String>>{
+    // JM1・JM2：1日に2時間帯。081 の時間帯行の並び（開始時間の昇順）確認のため、JSON は開始時間の順にしない
     new List<String>{ 'JM1', 'A', '2026-11-03', '5', '09:00', '15:00', '午前・午後',
-        '[{"startTime":"09:00","endTime":"12:00","count":3},{"startTime":"13:00","endTime":"15:00","count":2}]' },
-    new List<String>{ 'JM2', 'A', '2026-11-10', '1', '10:00', '11:00', '', '[{"startTime":"10:00","endTime":"11:00","count":1}]' },
+        '[{"startTime":"13:00","endTime":"15:00","count":2},{"startTime":"09:00","endTime":"12:00","count":3}]' },
+    new List<String>{ 'JM2', 'A', '2026-11-10', '2', '10:00', '15:00', '',
+        '[{"startTime":"14:00","endTime":"15:00","count":1},{"startTime":"10:00","endTime":"11:00","count":1}]' },
     new List<String>{ 'JM3', 'A', '2026-12-01', '2', '10:00', '11:00', '', '[{"startTime":"10:00","endTime":"11:00","count":2}]' },
     new List<String>{ 'JM4', 'C', '2026-11-03', '2', '09:00', '12:00', '', '[{"startTime":"09:00","endTime":"12:00","count":2}]' },
     new List<String>{ 'JM5', 'D', '2026-11-03', '2', '09:00', '12:00', '', '[{"startTime":"09:00","endTime":"12:00","count":2}]' },
@@ -194,8 +198,10 @@ insert new List<Juji_Jigyo_Oubo__c>{ ob1, ob2, ob3, ob4, ob5, ob6, ob7 };
 // ---------- 8. 従事事業応募明細 ----------
 List<Juji_Jigyo_Oubo_Meisai__c> obMeisais = new List<Juji_Jigyo_Oubo_Meisai__c>();
 if (SLOT_VERSION) {
-    // 時間帯1件版：OM1 のみ（11/03 13:00-15:00）。時間帯なしの明細（OM2）は存在しない
+    // 時間帯1件版：OM1（OB1：11/03 13:00-15:00）、OM2・OM3（OB2：11/03 の2時間帯。1日に複数時間帯の応募）
     obMeisais.add(newOuboMeisai(ob1.Id, jigyo.get('A').Id, '2026-11-03', '13:00', '15:00', null));
+    obMeisais.add(newOuboMeisai(ob2.Id, jigyo.get('A').Id, '2026-11-03', '09:00', '12:00', null)); // OM2
+    obMeisais.add(newOuboMeisai(ob2.Id, jigyo.get('A').Id, '2026-11-03', '13:00', '15:00', null)); // OM3
 } else {
     obMeisais.add(newOuboMeisai(ob1.Id, jigyo.get('A').Id, '2026-11-03', null, null, '[{"startTime":"13:00","endTime":"15:00"}]'));
     obMeisais.add(newOuboMeisai(ob6.Id, jigyo.get('H').Id, '2026-11-10', null, null, null)); // 時間帯なしの日付
@@ -205,9 +211,10 @@ insert obMeisais;
 // ---------- 9. 従事事業割当（割当フラグ・確定フラグの値は 0／1）----------
 List<Juji_Jigyo_Wariate__c> wariates = new List<Juji_Jigyo_Wariate__c>();
 if (SLOT_VERSION) {
-    wariates.add(newWariate(jigyo.get('A').Id, m3.Id, null, '2026-11-10', '1', '0', '10:00', '11:00', null)); // WR1 仮割当
+    wariates.add(newWariate(jigyo.get('A').Id, m3.Id, null, '2026-11-10', '1', '0', '10:00', '11:00', null)); // WR1 仮割当（11/10 の2時間帯のうち1つ）
     wariates.add(newWariate(jigyo.get('A').Id, null, s2.Id, '2026-11-03', '0', '1', '09:00', '12:00', null)); // WR2 確定
     wariates.add(newWariate(jigyo.get('A').Id, null, s2.Id, '2026-11-03', '0', '1', '13:00', '15:00', null)); // WR2 確定
+    wariates.add(newWariate(jigyo.get('A').Id, m4.Id, null, '2026-11-03', '0', '1', '09:00', '12:00', null)); // WR3 確定（11/03 09:00-12:00 は S2 と2人）
 } else {
     wariates.add(newWariate(jigyo.get('A').Id, m3.Id, null, '2026-11-10', '1', '0', null, null,
         '[{"startTime":"10:00","endTime":"11:00"}]'));
@@ -217,7 +224,7 @@ if (SLOT_VERSION) {
 insert wariates;
 
 System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 2、従事場所マスタ 2、従事事業 ' + jigyo.size()
-    + '、従事事業明細 ' + meisais.size() + '、会員 4、相談員 2、応募 7、応募明細 ' + obMeisais.size() + '、割当 ' + wariates.size());
+    + '、従事事業明細 ' + meisais.size() + '、会員 5、相談員 3、応募 7、応募明細 ' + obMeisais.size() + '、割当 ' + wariates.size());
 
 // ==================== ヘルパー ====================
 // 'HH:mm' → Time

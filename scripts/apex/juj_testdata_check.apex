@@ -1,7 +1,7 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 件数確認スクリプト
 // 実行：sf apex run --file scripts/apex/juj_testdata_check.apex --target-org <alias>
-// 期待値：時間帯1件版 40件（時間帯1件版 応募明細 1・割当 3）
+// 期待値：時間帯1件版 43件（応募明細 3・割当 4）
 // =====================================================================
 
 // ---------- テストデータのキー（固定値）----------
@@ -30,17 +30,17 @@ Integer wariate = [SELECT COUNT() FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jig
 
 System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（2）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
     + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（5）、相談員 ' + sodanins.size() + '（3）、応募 ' + oubos.size()
-    + '（7）、応募明細 ' + ouboMeisai + '（JSON 版 2／時間帯1件版 1）、割当 ' + wariate + '（JSON 版 2／時間帯1件版 3）');
+    + '（7）、応募明細 ' + ouboMeisai + '（3）、割当 ' + wariate + '（4）');
 
 // 081 の割当人数の確認用（事業A の割当の一覧）
 String jigyoNoA = JIGYO_NOS[0];
 for (Juji_Jigyo_Wariate__c w : [
-    SELECT Wari_Juji_Nengapi__c, Wari_Wriate_Flag__c, Wari_Kakutei_Flag__c, Wari_Kaiin__c, Wari_Kaiin__r.Kaii_Toroku_No__c,
+    SELECT Wari_Juji_Nengapi__c, Wari_Kaisi_Jikoku__c, Wari_Syuryo_Jikoku__c, Wari_Wriate_Flag__c, Wari_Kakutei_Flag__c, Wari_Kaiin__c, Wari_Kaiin__r.Kaii_Toroku_No__c,
         Wari_Soudanin_Master__r.SouM_Sodanin_No__c
     FROM Juji_Jigyo_Wariate__c
     WHERE Wari_Juji_Jigyo__r.Juji_Juji_Jigyo_No__c = :jigyoNoA AND Wari_Juji_Jigyo__r.Juji_Jisi_Nendo__c = :NENDO
-    ORDER BY Wari_Juji_Nengapi__c
+    ORDER BY Wari_Juji_Nengapi__c, Wari_Kaisi_Jikoku__c
 ]) {
-    System.debug(LoggingLevel.ERROR, '割当：' + w.Wari_Juji_Nengapi__c + ' 割当=' + w.Wari_Wriate_Flag__c + ' 確定=' + w.Wari_Kakutei_Flag__c
+    System.debug(LoggingLevel.ERROR, '割当：' + w.Wari_Juji_Nengapi__c + ' ' + w.Wari_Kaisi_Jikoku__c + '-' + w.Wari_Syuryo_Jikoku__c + ' 割当=' + w.Wari_Wriate_Flag__c + ' 確定=' + w.Wari_Kakutei_Flag__c
         + ' 従事者=' + (w.Wari_Kaiin__c != null ? w.Wari_Kaiin__r.Kaii_Toroku_No__c : w.Wari_Soudanin_Master__r.SouM_Sodanin_No__c));
 }
