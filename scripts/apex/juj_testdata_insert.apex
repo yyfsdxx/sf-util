@@ -55,21 +55,22 @@ Juji_Basyo_Master__c bs2 = new Juji_Basyo_Master__c(
 insert new List<Juji_Basyo_Master__c>{ bs1, bs2 };
 
 // ---------- 3. 従事事業 ----------
-// 入力規則（11 の従事事業 入力規則一覧）：謝金支払方法・交通費支払方法・インターネット募集区分は必須
+// 入力規則（11 の従事事業 入力規則一覧、38 の追加規則）。選択リストは API 参照名（コード）で設定する：
+// 謝金支払方法・交通費支払方法・インターネット募集区分は必須
 //   謝金無以外：謝金額・謝金単位区分・謝金額内税外税・支払調書区分（謝金）も必須
 //   交通費無：交通費の条件付き必須（交通費額・課税区分・内税外税・支払調書区分）は対象外
 //   インターネット募集期間（From≦To）・募集対象は、募集区分の値によらず入力規則を満たす値を設定する
 Map<String, Juji_Jigyo__c> jigyo = new Map<String, Juji_Jigyo__c>();
 List<List<String>> jigyoDefs = new List<List<String>>{
-    // 記号, 従事事業No., 従事事業名, 謝金支払方法
-    new List<String>{ 'A', JIGYO_NOS[0], 'テスト事業A（基本）', '謝金無' },
-    new List<String>{ 'B', JIGYO_NOS[1], 'テスト事業B（実施日なし）', '謝金無' },
-    new List<String>{ 'C', JIGYO_NOS[2], 'テスト事業C（必須多）', '謝金無' },
-    new List<String>{ 'D', JIGYO_NOS[3], 'テスト事業D（可能日必須）', '謝金無' },
-    new List<String>{ 'E', JIGYO_NOS[4], 'テスト事業E（スキル不可）', '謝金無' },
-    new List<String>{ 'F', JIGYO_NOS[5], 'テスト事業F（他支部）', '謝金無' },
-    new List<String>{ 'G', JIGYO_NOS[6], 'テスト事業G（未採番のみ）', '現金' },
-    new List<String>{ 'H', JIGYO_NOS[7], 'テスト事業H（全削除用）', '現金' }
+    // 記号, 従事事業No., 従事事業名, 謝金支払方法（0＝謝金無、3＝現金）
+    new List<String>{ 'A', JIGYO_NOS[0], 'テスト事業A（基本）', '0' },
+    new List<String>{ 'B', JIGYO_NOS[1], 'テスト事業B（実施日なし）', '0' },
+    new List<String>{ 'C', JIGYO_NOS[2], 'テスト事業C（必須多）', '0' },
+    new List<String>{ 'D', JIGYO_NOS[3], 'テスト事業D（可能日必須）', '0' },
+    new List<String>{ 'E', JIGYO_NOS[4], 'テスト事業E（スキル不可）', '0' },
+    new List<String>{ 'F', JIGYO_NOS[5], 'テスト事業F（他支部）', '0' },
+    new List<String>{ 'G', JIGYO_NOS[6], 'テスト事業G（未採番のみ）', '3' },
+    new List<String>{ 'H', JIGYO_NOS[7], 'テスト事業H（全削除用）', '3' }
 };
 for (List<String> d : jigyoDefs) {
     Boolean isF = d[0] == 'F';
@@ -80,17 +81,17 @@ for (List<String> d : jigyoDefs) {
         Juji_Jimusyo_Hojin__c = isF ? acc2.Id : acc1.Id,
         Juji_Juji_Basyo_Master__c = isF ? bs2.Id : bs1.Id,
         Juji_Syakin_Siharai_Hoho__c = d[3],
-        Juji_Kotuhi_Siharai_Hoho__c = '交通費無',
-        Juji_Internet_Bosyu_Kubun__c = '募集する',
+        Juji_Kotuhi_Siharai_Hoho__c = '0', // 交通費無
+        Juji_Internet_Bosyu_Kubun__c = '1', // 募集する
         Juji_Internet_Bosyu_Kikan_From__c = Date.newInstance(2026, 10, 1),
         Juji_Internet_Bosyu_Kikan_To__c = Date.newInstance(2026, 12, 31),
-        Juji_Internet_Bosyu_Taisyo__c = '限定無し'
+        Juji_Internet_Bosyu_Taisyo__c = '0' // 限定無し
     );
-    if (d[3] != '謝金無') {
+    if (d[3] != '0') { // 謝金無 以外
         j.Juji_Syakingaku__c = 10000;
-        j.Juji_Syakin_Tani_Kubun__c = '日数単位';
-        j.Juji_Syakingaku_Utizei_Sotozei__c = '外税';
-        j.Juji_Siharai_Tyosyo_Kubun_Syakin__c = '相談謝金';
+        j.Juji_Syakin_Tani_Kubun__c = '0'; // 日数単位
+        j.Juji_Syakingaku_Utizei_Sotozei__c = '0'; // 外税
+        j.Juji_Siharai_Tyosyo_Kubun_Syakin__c = '24'; // 相談謝金
     }
     jigyo.put(d[0], j);
 }
@@ -187,8 +188,8 @@ ob1.Oubo_Biko__c = '備考テスト';
 ob1.Oubo_Skill_Syotoku_Zei__c = '5';
 Juji_Jigyo_Oubo__c ob2 = newOubo(jigyo.get('A').Id, m3.Id, null, 2, 'Tue');
 Juji_Jigyo_Oubo__c ob3 = newOubo(jigyo.get('A').Id, null, s2.Id, 3, '');
-Juji_Jigyo_Oubo__c ob4 = newOubo(jigyo.get('A').Id, null, s1.Id, 0, ''); // マイページからの応募
-Juji_Jigyo_Oubo__c ob5 = newOubo(jigyo.get('G').Id, m1.Id, null, 0, '');
+Juji_Jigyo_Oubo__c ob4 = newOubo(jigyo.get('A').Id, null, s1.Id, null, ''); // マイページからの応募（未採番。受付番号 0 は入力規則で登録できないため空）
+Juji_Jigyo_Oubo__c ob5 = newOubo(jigyo.get('G').Id, m1.Id, null, null, ''); // 未採番
 Juji_Jigyo_Oubo__c ob6 = newOubo(jigyo.get('H').Id, m1.Id, null, 1, '');
 Juji_Jigyo_Oubo__c ob7 = newOubo(jigyo.get('H').Id, m3.Id, null, 2, '');
 insert new List<Juji_Jigyo_Oubo__c>{ ob1, ob2, ob3, ob4, ob5, ob6, ob7 };

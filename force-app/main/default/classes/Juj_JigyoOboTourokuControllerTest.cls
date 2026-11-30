@@ -30,12 +30,12 @@ private class Juj_JigyoOboTourokuControllerTest {
             Juji_Jisi_Nendo__c = NENDO,
             Juji_Juji_Jigyo_Name__c = 'テスト事業',
             // 従事事業の入力規則を満たす値
-            Juji_Syakin_Siharai_Hoho__c = '謝金無',
-            Juji_Kotuhi_Siharai_Hoho__c = '交通費無',
-            Juji_Internet_Bosyu_Kubun__c = '募集する',
+            Juji_Syakin_Siharai_Hoho__c = '0', // 謝金無（選択リストの API 参照名はコード）
+            Juji_Kotuhi_Siharai_Hoho__c = '0', // 交通費無
+            Juji_Internet_Bosyu_Kubun__c = '1', // 募集する
             Juji_Internet_Bosyu_Kikan_From__c = Date.today().addDays(-30),
             Juji_Internet_Bosyu_Kikan_To__c = Date.today().addDays(60),
-            Juji_Internet_Bosyu_Taisyo__c = '限定無し',
+            Juji_Internet_Bosyu_Taisyo__c = '0', // 限定無し
             Juji_Jimusyo_Hojin__c = shibu.Id
         );
         // 会員の支部（Kaii_Sibu__c）。従事事業とは別の支部
@@ -590,10 +590,10 @@ private class Juj_JigyoOboTourokuControllerTest {
         Assert.isNotNull(jujisha, 'エラーにならないこと');
     }
 
-    // 変更モードで受付番号0は採番
+    // 変更モードで未採番（受付番号が空）は採番。受付番号 0 は入力規則（1 以上）で登録できないため、未採番は空とする
     @IsTest
-    static void saveApplication_changeMode_uketukeNoZero_numbered() {
-        Juji_Jigyo_Oubo__c app = createMemberApplication(0);
+    static void saveApplication_changeMode_unnumbered_numbered() {
+        Juji_Jigyo_Oubo__c app = createMemberApplication(null);
         Juj_JigyoOboTourokuController.SaveRequest req = changeRequest(app);
         req.kanoubiDates = new List<Juj_JigyoOboTourokuController.KanoubiDate>{ kanoubi('2026-11-15', '10:00', '11:00') };
 

@@ -28,12 +28,12 @@ private class Juj_JyujijigyouJisshibiShiteiTest {
             Juji_Jisi_Nendo__c = NENDO,
             Juji_Juji_Jigyo_Name__c = 'テスト事業',
             // 従事事業の入力規則を満たす値
-            Juji_Syakin_Siharai_Hoho__c = '謝金無',
-            Juji_Kotuhi_Siharai_Hoho__c = '交通費無',
-            Juji_Internet_Bosyu_Kubun__c = '募集する',
+            Juji_Syakin_Siharai_Hoho__c = '0', // 謝金無（選択リストの API 参照名はコード）
+            Juji_Kotuhi_Siharai_Hoho__c = '0', // 交通費無
+            Juji_Internet_Bosyu_Kubun__c = '1', // 募集する
             Juji_Internet_Bosyu_Kikan_From__c = Date.today().addDays(-30),
             Juji_Internet_Bosyu_Kikan_To__c = Date.today().addDays(60),
-            Juji_Internet_Bosyu_Taisyo__c = '限定無し',
+            Juji_Internet_Bosyu_Taisyo__c = '0', // 限定無し
             Juji_Jimusyo_Hojin__c = shibu.Id
         );
         insert jigyo;

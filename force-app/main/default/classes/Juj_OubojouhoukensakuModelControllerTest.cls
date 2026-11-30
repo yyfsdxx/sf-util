@@ -27,12 +27,12 @@ private class Juj_OubojouhoukensakuModelControllerTest {
             Juji_Jisi_Nendo__c = NENDO,
             Juji_Juji_Jigyo_Name__c = 'テスト事業',
             // 従事事業の入力規則を満たす値
-            Juji_Syakin_Siharai_Hoho__c = '謝金無',
-            Juji_Kotuhi_Siharai_Hoho__c = '交通費無',
-            Juji_Internet_Bosyu_Kubun__c = '募集する',
+            Juji_Syakin_Siharai_Hoho__c = '0', // 謝金無（選択リストの API 参照名はコード）
+            Juji_Kotuhi_Siharai_Hoho__c = '0', // 交通費無
+            Juji_Internet_Bosyu_Kubun__c = '1', // 募集する
             Juji_Internet_Bosyu_Kikan_From__c = Date.today().addDays(-30),
             Juji_Internet_Bosyu_Kikan_To__c = Date.today().addDays(60),
-            Juji_Internet_Bosyu_Taisyo__c = '限定無し',
+            Juji_Internet_Bosyu_Taisyo__c = '0', // 限定無し
             Juji_Jimusyo_Hojin__c = shibu1.Id
         );
         insert jigyo;
@@ -94,11 +94,10 @@ private class Juj_OubojouhoukensakuModelControllerTest {
     static void search_unnumberedLast() {
         Soudanin_Master__c s2 = new Soudanin_Master__c(SouM_Sodanin_No__c = '9000002', SouM_Sodanin_Name__c = '鈴木 次郎');
         insert s2;
-        // マイページからの応募（受付番号 0）
+        // マイページからの応募（未採番。受付番号 0 は入力規則（1 以上）で登録できないため空）
         insert new Juji_Jigyo_Oubo__c(
             Oubo_Juji_Jigyo__c = [SELECT Id FROM Juji_Jigyo__c LIMIT 1].Id,
-            Oubo_Soudanin_Master__c = s2.Id,
-            Oubo_Uketuke_No__c = 0
+            Oubo_Soudanin_Master__c = s2.Id
         );
         Assert.areEqual(new List<String>{ '1000002', '1000001', '9000001', '9000002' }, jujishaNos(search(cond())));
     }
