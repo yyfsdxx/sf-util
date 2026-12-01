@@ -68,11 +68,11 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final List<String> E_JUJISHA_NOT_FOUND = new List<String>{ 'WLP007-0009', '従事者が存在しません。' }; // No.17
     @TestVisible
     private static final List<String> E_NO_JISSHIBI = new List<String>{ 'JUJ080-E002', '実施日が登録されていません。' }; // No.14
-    // 【要確認】メッセージ ID・文言は暫定
+    // 【要確認】メッセージ ID・文言は暫定。{0}：退会日／退任日、{1}：退会年月日、{2}：退会日より後の従事可能日（「、」区切り）
     @TestVisible
     private static final List<String> E_TAIKAI = new List<String>{
         'JUJ080-E005',
-        '従事可能日に退会日（相談員は退任日）より後の日付が含まれています。'
+        '従事可能日に{0}（{1}）より後の日付が含まれています。（{2}）'
     }; // No.17-2
     @TestVisible
     private static final List<String> E_ALREADY_EXISTS = new List<String>{
@@ -91,6 +91,12 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final List<String> E_APPLICATION_NOT_FOUND = new List<String>{ 'WLP007-0008', '指定された応募情報は登録されていません。' }; // No.21
     @TestVisible
     private static final List<String> E_ASSIGNED = new List<String>{ 'WLP007-0006', 'すでに割当されているため削除できません。' }; // No.22
+    // 【要確認】メッセージ ID・文言は暫定
+    @TestVisible
+    private static final List<String> E_ASSIGNED_NOT_INCLUDED = new List<String>{
+        'JUJ080-E007',
+        '割当済みの従事可能日が含まれていません。従事可能日を入力し直してください。'
+    }; // No.17-3
 
     // 割当フラグ（仮割当）・確定フラグの ON の値
     @TestVisible
@@ -252,6 +258,7 @@ public with sharing class Juj_JigyoOboTourokuController {
                 throw error(E_JUJISHA_NOT_FOUND);
             }
             checkTaikai(jujisha, request.kanoubiDates);
+            checkAssignedIncluded(jigyo.Id, jujisha, request.kanoubiDates);
             // 変更モードは応募をロックしてから取得する（応募明細の排他チェックから登録までの間に、明細が変更されないようにする）
             if (!isAdd) {
                 lockApplication(jigyo.Id, jujisha);
@@ -414,33 +421,52 @@ public with sharing class Juj_JigyoOboTourokuController {
     }
 
     /**
+     * 全削除の事前チェック（画面アクション No.14。確認ダイアログの前）
+     * 従事事業の存在・一括割当実行中・割当の有無をチェックする（全削除の処理内でも再チェックする）
+     */
+    @AuraEnabled
+    public static void checkDeleteAll(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo) {
+        try {
+            selectDeleteAllTargets(toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo), false);
+        } catch (JujiOboException e) {
+            throw toAuraException(e);
+        }
+    }
+
+    /**
      * 全削除（画面アクション No.14、5.データ更新 (5)）
      * 1件でも割当がある場合はエラーとし、1件も削除しない。応募が0件の場合もエラーとしない
      */
     @AuraEnabled
     public static void deleteAllApplications(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo) {
         try {
-            Juji_Jigyo__c jigyo = selectJigyo(toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo), true);
-            if (jigyo == null) {
-                throw error(E_JIGYO_NOT_FOUND);
+            // 事前チェック（checkDeleteAll）と同じチェックを、従事事業をロックして再度行う（防御用）
+            List<Juji_Jigyo_Oubo__c> apps = selectDeleteAllTargets(toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo), true);
+            if (!apps.isEmpty()) {
+                Database.delete(apps, AccessLevel.USER_MODE);
             }
-            checkBulkAssigning(jigyo.Id);
-            List<Juji_Jigyo_Oubo__c> apps = [
-                SELECT Id, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
-                FROM Juji_Jigyo_Oubo__c
-                WHERE Oubo_Juji_Jigyo__c = :jigyo.Id
-                WITH USER_MODE
-            ];
-            if (apps.isEmpty()) {
-                return;
-            }
-            if (hasAssignment(jigyo.Id, apps)) {
-                throw error(E_ASSIGNED);
-            }
-            Database.delete(apps, AccessLevel.USER_MODE);
         } catch (JujiOboException e) {
             throw toAuraException(e);
         }
+    }
+
+    // 全削除の対象の応募を取得する（従事事業の存在・一括割当実行中・割当の有無をチェック）
+    private static List<Juji_Jigyo_Oubo__c> selectDeleteAllTargets(JigyoKey key, Boolean forUpdate) {
+        Juji_Jigyo__c jigyo = selectJigyo(key, forUpdate);
+        if (jigyo == null) {
+            throw error(E_JIGYO_NOT_FOUND);
+        }
+        checkBulkAssigning(jigyo.Id);
+        List<Juji_Jigyo_Oubo__c> apps = [
+            SELECT Id, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
+            FROM Juji_Jigyo_Oubo__c
+            WHERE Oubo_Juji_Jigyo__c = :jigyo.Id
+            WITH USER_MODE
+        ];
+        if (!apps.isEmpty() && hasAssignment(jigyo.Id, apps)) {
+            throw error(E_ASSIGNED);
+        }
+        return apps;
     }
 
     // ==================== Selector ====================
@@ -830,17 +856,72 @@ public with sharing class Juj_JigyoOboTourokuController {
     // ==================== 共通部品のチェック ====================
     // 一括割当実行中の場合はエラー
     // 退会チェック：時間帯を選択した従事可能日に、退会日（相談員は退任日）より後の日付があればエラー（同日は可、退会日が空ならチェックしない）
+    // メッセージには退会日と、退会日より後の従事可能日（昇順）を表示する（取り消す日付が分かるように）
     @TestVisible
     private static void checkTaikai(JujishaInfo jujisha, List<KanoubiDate> kanoubiDates) {
         if (jujisha.taikaiDate == null || kanoubiDates == null) {
             return;
         }
+        List<Date> afterDates = new List<Date>();
         for (KanoubiDate kanoubi : kanoubiDates) {
             if (kanoubi.timeSlots == null || kanoubi.timeSlots.isEmpty() || String.isBlank(kanoubi.kanoubiDate)) {
                 continue;
             }
-            if (Date.valueOf(kanoubi.kanoubiDate) > jujisha.taikaiDate) {
-                throw error(E_TAIKAI);
+            Date kanoubiDate = Date.valueOf(kanoubi.kanoubiDate);
+            if (kanoubiDate > jujisha.taikaiDate) {
+                afterDates.add(kanoubiDate);
+            }
+        }
+        if (afterDates.isEmpty()) {
+            return;
+        }
+        afterDates.sort();
+        List<String> dateTexts = new List<String>();
+        for (Date d : afterDates) {
+            dateTexts.add(toSlashDate(d));
+        }
+        JujiOboException e = error(E_TAIKAI);
+        e.setMessage(String.format(E_TAIKAI[1], new List<Object>{
+            jujisha.jujishaType == TYPE_MEMBER ? '退会日' : '退任日',
+            toSlashDate(jujisha.taikaiDate),
+            String.join(dateTexts, '、')
+        }));
+        throw e;
+    }
+
+    // 日付 → 'yyyy/MM/dd'
+    private static String toSlashDate(Date d) {
+        return String.valueOf(d.year()) + '/' + String.valueOf(d.month()).leftPad(2, '0') + '/' + String.valueOf(d.day()).leftPad(2, '0');
+    }
+
+    // 割当チェック：本人の割当（仮割当を含む）の日時が、登録する従事可能日にすべて含まれていない場合はエラー（追加・変更モードとも）
+    // ※ JUJ081 は本人割当済の時間帯を必ず選択状態で返すため、JUJ081 の表示・応募の読込後に割当が追加された場合等に発生する
+    @TestVisible
+    private static void checkAssignedIncluded(Id jigyoId, JujishaInfo jujisha, List<KanoubiDate> kanoubiDates) {
+        Set<String> selected = new Set<String>();
+        if (kanoubiDates != null) {
+            for (KanoubiDate kanoubi : kanoubiDates) {
+                if (kanoubi.timeSlots == null || String.isBlank(kanoubi.kanoubiDate)) {
+                    continue;
+                }
+                for (TimeSlot slot : kanoubi.timeSlots) {
+                    selected.add(slotKey(Date.valueOf(kanoubi.kanoubiDate), toTime(slot.startTime), toTime(slot.endTime)));
+                }
+            }
+        }
+        Id memberId = jujisha.jujishaType == TYPE_MEMBER ? jujisha.recordId : null;
+        Id sodaninId = jujisha.jujishaType == TYPE_MEMBER ? null : jujisha.recordId;
+        for (Juji_Jigyo_Wariate__c wariate : [
+            SELECT Wari_Juji_Nengapi__c, Wari_Kaisi_Jikoku__c, Wari_Syuryo_Jikoku__c
+            FROM Juji_Jigyo_Wariate__c
+            WHERE Wari_Juji_Jigyo__c = :jigyoId
+            AND Wari_Kaiin__c = :memberId
+            AND Wari_Soudanin_Master__c = :sodaninId
+            AND (Wari_Wriate_Flag__c = :FLAG_ON OR Wari_Kakutei_Flag__c = :FLAG_ON)
+            WITH USER_MODE
+        ]) {
+            if (!selected.contains(slotKey(wariate.Wari_Juji_Nengapi__c, wariate.Wari_Kaisi_Jikoku__c, wariate.Wari_Syuryo_Jikoku__c))) {
+                throw error(E_ASSIGNED_NOT_INCLUDED);
             }
         }
     }

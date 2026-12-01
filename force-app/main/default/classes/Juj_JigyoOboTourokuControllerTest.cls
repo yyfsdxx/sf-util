@@ -544,7 +544,7 @@ private class Juj_JigyoOboTourokuControllerTest {
             save(addRequest(MEMBER_NO));
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
-            Assert.areEqual(Juj_JigyoOboTourokuController.E_TAIKAI[1], e.getMessage());
+            Assert.areEqual('従事可能日に退会日（2026/11/07）より後の日付が含まれています。（2026/11/08）', e.getMessage());
         }
         Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '登録しないこと');
     }
@@ -569,7 +569,26 @@ private class Juj_JigyoOboTourokuControllerTest {
             save(addRequest(SODANIN_NO));
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
-            Assert.areEqual(Juj_JigyoOboTourokuController.E_TAIKAI[1], e.getMessage());
+            Assert.areEqual('従事可能日に退任日（2026/11/01）より後の日付が含まれています。（2026/11/08）', e.getMessage());
+        }
+    }
+
+    // 退会チェック：退会日より後の従事可能日が複数ある場合は、昇順にすべて表示する
+    @IsTest
+    static void checkTaikai_multipleDates_listed() {
+        Juj_JigyoOboTourokuController.JujishaInfo jujisha = new Juj_JigyoOboTourokuController.JujishaInfo();
+        jujisha.jujishaType = 'MEMBER';
+        jujisha.taikaiDate = Date.newInstance(2026, 11, 5);
+        try {
+            Juj_JigyoOboTourokuController.checkTaikai(jujisha, new List<Juj_JigyoOboTourokuController.KanoubiDate>{
+                kanoubi('2026-12-01', '10:00', '11:00'),
+                kanoubi('2026-11-03', '10:00', '11:00'),
+                kanoubi('2026-11-10', '10:00', '11:00')
+            });
+            Assert.fail('例外が発生すること');
+        } catch (Juj_JigyoOboTourokuController.JujiOboException e) {
+            Assert.areEqual('従事可能日に退会日（2026/11/05）より後の日付が含まれています。（2026/11/10、2026/12/01）', e.getMessage());
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_TAIKAI[0], e.messageId);
         }
     }
 
@@ -927,6 +946,87 @@ private class Juj_JigyoOboTourokuControllerTest {
     static void deleteAllApplications_jigyoNotFound_error() {
         try {
             Juj_JigyoOboTourokuController.deleteAllApplications(WRONG_JIGYO_NO, BASYO_NO, NENDO);
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_JIGYO_NOT_FOUND[1], e.getMessage());
+        }
+    }
+
+    // ==================== 割当チェック（登録時。4.入力チェック No.17-3）====================
+    private static void insertMemberWariate(Integer month, Integer day, Integer startHour, Integer endHour, Boolean kakutei) {
+        insert new Juji_Jigyo_Wariate__c(
+            Wari_Juji_Jigyo__c = jigyo().Id,
+            Wari_Kaiin__c = member().Id,
+            Wari_Juji_Nengapi__c = Date.newInstance(2026, month, day),
+            Wari_Kaisi_Jikoku__c = Time.newInstance(startHour, 0, 0, 0),
+            Wari_Syuryo_Jikoku__c = Time.newInstance(endHour, 0, 0, 0),
+            Wari_Wriate_Flag__c = kakutei ? null : Juj_JigyoOboTourokuController.FLAG_ON,
+            Wari_Kakutei_Flag__c = kakutei ? Juj_JigyoOboTourokuController.FLAG_ON : null
+        );
+    }
+
+    // 追加モード：本人の割当（仮割当）の日時が従事可能日に含まれていない場合はエラー（登録しない）
+    @IsTest
+    static void saveApplication_addMode_assignedNotIncluded_error() {
+        insertMemberWariate(11, 15, 10, 11, false);
+        try {
+            save(addRequest(MEMBER_NO));
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_ASSIGNED_NOT_INCLUDED[1], e.getMessage());
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '登録されないこと');
+    }
+
+    // 本人の割当（確定）の日時が従事可能日に含まれている場合はエラーにならない
+    @IsTest
+    static void saveApplication_assignedIncluded_ok() {
+        insertMemberWariate(11, 1, 13, 15, true); // addRequest の 2026-11-01 13:00-15:00
+        save(addRequest(MEMBER_NO));
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
+    }
+
+    // 変更モード：応募の読込後に割当が追加され、その日時が従事可能日に含まれていない場合はエラー
+    @IsTest
+    static void saveApplication_changeMode_assignedNotIncluded_error() {
+        Juji_Jigyo_Oubo__c app = createMemberApplication(1);
+        Juj_JigyoOboTourokuController.SaveRequest req = changeRequest(app);
+        insertMemberWariate(11, 20, 9, 10, true);
+        try {
+            save(req);
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_ASSIGNED_NOT_INCLUDED[1], e.getMessage());
+        }
+    }
+
+    // ==================== 全削除の事前チェック（確認ダイアログの前）====================
+    // 割当がなければエラーにならない（削除はしない）
+    @IsTest
+    static void checkDeleteAll_noAssignment_ok() {
+        createMemberApplication(1);
+        Juj_JigyoOboTourokuController.checkDeleteAll(JIGYO_NO, BASYO_NO, NENDO);
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '削除されないこと');
+    }
+
+    // 割当ありはエラー
+    @IsTest
+    static void checkDeleteAll_assigned_error() {
+        createMemberApplication(1);
+        insertMemberWariate(11, 1, 13, 15, false);
+        try {
+            Juj_JigyoOboTourokuController.checkDeleteAll(JIGYO_NO, BASYO_NO, NENDO);
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_ASSIGNED[1], e.getMessage());
+        }
+    }
+
+    // 事業なしはエラー
+    @IsTest
+    static void checkDeleteAll_jigyoNotFound_error() {
+        try {
+            Juj_JigyoOboTourokuController.checkDeleteAll(WRONG_JIGYO_NO, BASYO_NO, NENDO);
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
             Assert.areEqual(Juj_JigyoOboTourokuController.E_JIGYO_NOT_FOUND[1], e.getMessage());

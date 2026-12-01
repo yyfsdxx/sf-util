@@ -321,10 +321,10 @@
                                 <lightning-input type="tel" label={labels.telFixed} value={form.telFixed} data-field="telFixed" data-validate="true" max-length="14" pattern={telPattern} message-when-pattern-mismatch={telFormatMessages.telFixed} onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-input>
                                 <lightning-input type="tel" label={labels.telMobile} value={form.telMobile} data-field="telMobile" data-validate="true" max-length="14" pattern={telPattern} message-when-pattern-mismatch={telFormatMessages.telMobile} onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-input>
                                 <lightning-input type="tel" label={labels.fax} value={form.fax} data-field="fax" data-validate="true" max-length="14" pattern={telPattern} message-when-pattern-mismatch={telFormatMessages.fax} onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-input>
-                                <lightning-input type="email" label={labels.mail} value={form.mail} data-field="mail" data-validate="true" onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-input>
+                                <lightning-input type="email" label={labels.mail} value={form.mail} max-length={maxLengths.mail} data-field="mail" data-validate="true" onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-input>
                             </div>
                         </template>
-                        <lightning-textarea label={labels.biko} value={form.biko} data-field="biko" onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-textarea>
+                        <lightning-textarea label={labels.biko} value={form.biko} max-length={maxLengths.biko} data-field="biko" onchange={handleFormChange} disabled={isApplicationDisabled}></lightning-textarea>
                     </lightning-layout-item>
 
                     <lightning-layout-item size="6" padding="horizontal-small">
@@ -340,9 +340,9 @@
                                 </template>
                             </lightning-layout>
                         </div>
-                        <lightning-textarea label={labels.skillNote} value={form.skillNote} data-field="skillNote" onchange={handleFormChange} disabled={isSkillNoteDisabled}></lightning-textarea>
-                        <lightning-textarea label={labels.chosho} value={form.chosho} data-field="chosho" onchange={handleFormChange} disabled={isChoshoDisabled}></lightning-textarea>
-                        <lightning-input type="text" label={labels.sodanKamoku} value={form.sodanKamoku} data-field="sodanKamoku" onchange={handleFormChange} disabled={isSodanKamokuDisabled}></lightning-input>
+                        <lightning-textarea label={labels.skillNote} value={form.skillNote} max-length={maxLengths.skillNote} data-field="skillNote" onchange={handleFormChange} disabled={isSkillNoteDisabled}></lightning-textarea>
+                        <lightning-textarea label={labels.chosho} value={form.chosho} max-length={maxLengths.chosho} data-field="chosho" onchange={handleFormChange} disabled={isChoshoDisabled}></lightning-textarea>
+                        <lightning-input type="text" label={labels.sodanKamoku} value={form.sodanKamoku} max-length={maxLengths.sodanKamoku} data-field="sodanKamoku" onchange={handleFormChange} disabled={isSodanKamokuDisabled}></lightning-input>
                     </lightning-layout-item>
                 </lightning-layout>
             </div>

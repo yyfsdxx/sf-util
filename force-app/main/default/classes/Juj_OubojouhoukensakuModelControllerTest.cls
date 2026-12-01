@@ -89,17 +89,19 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         Assert.isNotNull(rows[0].get('createdDate'));
     }
 
-    // 未採番は末尾
+    // 未採番（未設定・0）は先頭（受付番号の昇順）
     @IsTest
-    static void search_unnumberedLast() {
+    static void search_unnumberedFirst() {
         Soudanin_Master__c s2 = new Soudanin_Master__c(SouM_Sodanin_No__c = '9000002', SouM_Sodanin_Name__c = '鈴木 次郎');
-        insert s2;
-        // マイページからの応募（未採番。受付番号 0 は入力規則（1 以上）で登録できないため空）
-        insert new Juji_Jigyo_Oubo__c(
-            Oubo_Juji_Jigyo__c = [SELECT Id FROM Juji_Jigyo__c LIMIT 1].Id,
-            Oubo_Soudanin_Master__c = s2.Id
-        );
-        Assert.areEqual(new List<String>{ '1000002', '1000001', '9000001', '9000002' }, jujishaNos(search(cond())));
+        Soudanin_Master__c s3 = new Soudanin_Master__c(SouM_Sodanin_No__c = '9000003', SouM_Sodanin_Name__c = '鈴木 三郎');
+        insert new List<Soudanin_Master__c>{ s2, s3 };
+        // マイページからの応募（未採番）：受付番号 未設定・0
+        Id jigyoId = [SELECT Id FROM Juji_Jigyo__c LIMIT 1].Id;
+        insert new List<Juji_Jigyo_Oubo__c>{
+            new Juji_Jigyo_Oubo__c(Oubo_Juji_Jigyo__c = jigyoId, Oubo_Soudanin_Master__c = s3.Id, Oubo_Uketuke_No__c = 0),
+            new Juji_Jigyo_Oubo__c(Oubo_Juji_Jigyo__c = jigyoId, Oubo_Soudanin_Master__c = s2.Id)
+        };
+        Assert.areEqual(new List<String>{ '9000002', '9000003', '1000002', '1000001', '9000001' }, jujishaNos(search(cond())));
     }
 
     // 会員側のみ入力は会員のみ

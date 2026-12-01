@@ -20,6 +20,7 @@ import checkJigyo from '@salesforce/apex/Juj_JigyoOboTourokuController.checkJigy
 import saveApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.saveApplication';
 import deleteApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.deleteApplication';
 import deleteAllApplications from '@salesforce/apex/Juj_JigyoOboTourokuController.deleteAllApplications';
+import checkDeleteAll from '@salesforce/apex/Juj_JigyoOboTourokuController.checkDeleteAll';
 
 // 共通の検索子画面（JUJ110・120・140）の重なり順
 const SUB_SCREEN_LEVEL = 1;
@@ -97,6 +98,16 @@ const SODANIN_OBJECT = 'Soudanin_Master__c'; // 相談員マスタ
 const OFFICE_OBJECT = 'Account'; // 事務所・法人
 
 // 画面項目 → [オブジェクト, 項目名, 既定ラベル]（項目ラベルを取得できない場合は既定ラベルを表示する）
+// 最大文字数を入力時に制限するテキスト項目（キーは LABEL_FIELDS と同じ。値はオブジェクト定義書の桁数）
+// ※ 連絡先(固定電話・携帯電話・FAX) は html で 14桁に制限済み
+const MAX_LENGTH_FIELDS = {
+    mail: 255,
+    biko: 255,
+    skillNote: 100,
+    chosho: 100,
+    sodanKamoku: 32
+};
+
 const LABEL_FIELDS = {
     jujiJigyoNo: [JIGYO_OBJECT, 'Juji_Juji_Jigyo_No__c', '従事事業No.'],
     jigyoName: [JIGYO_OBJECT, 'Juji_Juji_Jigyo_Name__c', '従事事業名'],
@@ -324,8 +335,30 @@ export default class JujJigyoOboTouroku extends LightningElement {
         this.isBasyoSearchOpen = false;
     }
 
-    // 従事事業キーの変更
-    async onJigyoKeyChanged() {
+    // ========== フォーカスアウト等の処理の待ち合わせ ==========
+    // 入力後に空白部分をクリックせず直接ボタンを押下すると、フォーカスアウトの処理（従事事業・従事者の取得）の
+    // 完了前にボタンの処理が動く。そのため、ボタンの処理の最初で完了を待つ（waitForInputs）
+    pendingInputs = new Set();
+
+    trackInput(promise) {
+        this.pendingInputs.add(promise);
+        promise.finally(() => this.pendingInputs.delete(promise));
+        return promise;
+    }
+
+    async waitForInputs() {
+        while (this.pendingInputs.size > 0) {
+            // eslint-disable-next-line no-await-in-loop
+            await Promise.allSettled([...this.pendingInputs]);
+        }
+    }
+
+    // 従事事業キーの変更（ボタンの処理で完了を待てるよう、処理中の Promise を保持する）
+    onJigyoKeyChanged() {
+        return this.trackInput(this.applyJigyoKeyChange());
+    }
+
+    async applyJigyoKeyChange() {
         // 入力された項目の未入力エラーのみ消去する（頭部メッセージは次のボタン押下まで保持する）
         this.clearRequiredErrors(REQUIRED_JIGYO_KEY, this.jigyoKey);
         await this.loadJigyo();
@@ -390,8 +423,12 @@ export default class JujJigyoOboTouroku extends LightningElement {
         this.isJujishaSearchOpen = false;
     }
 
-    // 登録番号/相談員番号の変更
-    async onJujishaNoChanged() {
+    // 登録番号/相談員番号の変更（ボタンの処理で完了を待てるよう、処理中の Promise を保持する）
+    onJujishaNoChanged() {
+        return this.trackInput(this.applyJujishaNoChange());
+    }
+
+    async applyJujishaNoChange() {
         this.clearRequiredErrors(REQUIRED_JUJISHA, { jujishaNo: this.jujishaNo });
         if (this.jujishaNo === this.prevJujishaNo) {
             return;
@@ -420,10 +457,11 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     // ========== 応募情報表示 ==========
     async handleShowApplicationClick() {
+        await this.waitForInputs();
         this.clearMessages();
-        // エラーをまとめて表示するため、すべてのチェックを行ってから判定する（従事者の存在はサーバ側でチェック）
+        // エラーをまとめて表示するため、すべてのチェックを行ってから判定する（確認ダイアログの前に従事者の存在もチェックする）
         const errors = [];
-        const isValid = [this.validateJujishaNo(), this.validateJigyoKey(errors)].every(Boolean);
+        const isValid = [this.validateJigyoKey(errors), this.validateJujisha(errors)].every(Boolean);
         if (!this.showErrorMessages(errors, isValid)) {
             return;
         }
@@ -445,7 +483,8 @@ export default class JujJigyoOboTouroku extends LightningElement {
     }
 
     // ========== 応募情報検索（JUJ082） ==========
-    handleApplicationSearchClick() {
+    async handleApplicationSearchClick() {
+        await this.waitForInputs();
         this.clearMessages();
         this.isApplicationSearchOpen = true;
     }
@@ -478,6 +517,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     // ========== 従事可能日入力（JUJ081） ==========
     async handleKanoubiInputClick() {
+        await this.waitForInputs();
         this.clearMessages();
         const errors = [];
         const isValid = [this.validateJigyoKey(errors), this.validateJujisha(errors)].every(Boolean);
@@ -566,6 +606,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     // ========== 登録 ==========
     async handleSaveClick() {
+        await this.waitForInputs();
         this.clearMessages();
         const errors = [];
         const isValid = [
@@ -614,6 +655,11 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     // ========== 削除 ==========
     async handleDeleteClick() {
+        await this.waitForInputs();
+        // 番号の変更（フォーカスアウト）で追加モードになった場合は削除しない
+        if (!this.isChangeMode) {
+            return;
+        }
         this.clearMessages();
         if (!(await this.confirmDialog(MSG.CONFIRM_DELETE, TITLE.DELETE))) {
             return;
@@ -632,10 +678,21 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     // ========== 全削除 ==========
     async handleDeleteAllClick() {
+        await this.waitForInputs();
         this.clearMessages();
         const errors = [];
         if (!this.showErrorMessages(errors, this.validateJigyoKey(errors))) {
             return;
+        }
+        // 一括割当実行中・割当の有無（サーバ側でチェック。確認ダイアログの前に行い、全削除の処理内でも再チェックする）
+        this.isLoading = true;
+        try {
+            await checkDeleteAll({ ...this.jigyoKey });
+        } catch (error) {
+            this.showError(error);
+            return;
+        } finally {
+            this.isLoading = false;
         }
         const msg1 =
             `${MSG.CONFIRM_DELETE_ALL_1}\n従事事業名:${this.jigyo.jigyoName}\n支部名:${this.jigyo.shibuName}\n` +
@@ -658,6 +715,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     // ========== クリア・戻る・メニュー ==========
     async handleClearClick() {
+        await this.waitForInputs();
         if (!(await this.confirmDiscard(TITLE.CLEAR))) {
             return;
         }
@@ -922,6 +980,17 @@ export default class JujJigyoOboTouroku extends LightningElement {
             labels[key] = fieldInfo ? fieldInfo.label : defaultLabel;
         });
         return labels;
+    }
+
+    // テキスト項目の最大文字数（項目定義の桁数。取得できない場合はオブジェクト定義書の値）
+    get maxLengths() {
+        const maxLengths = {};
+        Object.entries(MAX_LENGTH_FIELDS).forEach(([key, defaultLength]) => {
+            const [objectApiName, field] = LABEL_FIELDS[key];
+            const fieldInfo = this.getFieldInfos(objectApiName)[field];
+            maxLengths[key] = fieldInfo && fieldInfo.length ? fieldInfo.length : defaultLength;
+        });
+        return maxLengths;
     }
 
     // スキル（8科目）：対象税目の科目のみ入力可、必須は対象の科目のみ

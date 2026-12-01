@@ -95,7 +95,7 @@ public with sharing class Juj_OubojouhoukensakuModelController {
     /**
      * 応募の検索（画面アクション No.42、5.データ更新 (7)）
      * 引数：SearchCondition の JSON 文字列
-     * 戻り値：検索結果（受付番号の昇順。未採番（0・未設定）は末尾）
+     * 戻り値：検索結果（受付番号の昇順。未採番（未設定・0）は先頭）
      */
     @AuraEnabled
     public static List<Map<String, Object>> search(String conditionJson) {
@@ -111,15 +111,9 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             }
 
             List<Map<String, Object>> rows = new List<Map<String, Object>>();
-            List<Map<String, Object>> unnumberedRows = new List<Map<String, Object>>();
             for (Juji_Jigyo_Oubo__c app : selectApplications(jigyo.Id, cond)) {
-                if (app.Oubo_Uketuke_No__c == null || app.Oubo_Uketuke_No__c == 0) {
-                    unnumberedRows.add(toMap(toRow(app)));
-                } else {
-                    rows.add(toMap(toRow(app)));
-                }
+                rows.add(toMap(toRow(app)));
             }
-            rows.addAll(unnumberedRows);
             return rows;
         } catch (JujiOboException e) {
             AuraHandledException ae = new AuraHandledException(e.getMessage());
@@ -218,13 +212,13 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             wheres.add('(' + memberWhere + ' OR ' + sodaninWhere + ')');
         }
 
-        // 未採番を末尾にする並べ替えは呼出し元で行う
+        // 受付番号の昇順。未採番（未設定・0）は先頭（未設定 → 0 → 1 … の順。同じ受付番号は登録順）
         String soql =
             'SELECT Id, Oubo_Uketuke_No__c, CreatedDate, Oubo_Kaiin__c, Oubo_Kaiin__r.Kaii_Toroku_No__c, Oubo_Kaiin__r.Name,' +
             ' Oubo_Soudanin_Master__c, Oubo_Soudanin_Master__r.SouM_Sodanin_No__c, Oubo_Soudanin_Master__r.SouM_Sodanin_Name__c' +
             ' FROM Juji_Jigyo_Oubo__c' +
             ' WHERE ' + String.join(wheres, ' AND ') +
-            ' ORDER BY Oubo_Uketuke_No__c ASC NULLS LAST, Id ASC';
+            ' ORDER BY Oubo_Uketuke_No__c ASC NULLS FIRST, Id ASC';
         return Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE);
     }
 

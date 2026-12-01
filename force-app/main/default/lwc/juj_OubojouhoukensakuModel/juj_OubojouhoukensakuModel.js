@@ -224,7 +224,30 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         this.onKeyChanged();
     }
 
-    async onKeyChanged() {
+    // ========== フォーカスアウトの処理の待ち合わせ（JUJ080 と同じ）==========
+    // 入力後に空白部分をクリックせず直接ボタンを押下すると、フォーカスアウトの処理（従事事業の取得）の完了前に
+    // ボタンの処理が動き、検索後に検索結果が消去される等が起きる。そのため、ボタンの処理の最初で完了を待つ
+    pendingInputs = new Set();
+
+    trackInput(promise) {
+        this.pendingInputs.add(promise);
+        promise.finally(() => this.pendingInputs.delete(promise));
+        return promise;
+    }
+
+    async waitForInputs() {
+        while (this.pendingInputs.size > 0) {
+            // eslint-disable-next-line no-await-in-loop
+            await Promise.allSettled([...this.pendingInputs]);
+        }
+    }
+
+    // 従事事業キーの変更（ボタンの処理で完了を待てるよう、処理中の Promise を保持する）
+    onKeyChanged() {
+        return this.trackInput(this.applyKeyChange());
+    }
+
+    async applyKeyChange() {
         await this.loadJigyo();
         // キーが変わった場合は検索結果を消去する
         if (!this.isSameKey(this.key, this.prevKey)) {
@@ -280,6 +303,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
 
     // ========== 検索 ==========
     async handleSearchAction() {
+        await this.waitForInputs();
         this.headerMessages = [];
         // すべてチェックしてからまとめて表示する
         const isRangeValid = this.validateRanges();
@@ -370,11 +394,12 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     handleSort(event) {
         const { fieldName, sortDirection } = event.detail;
         const sign = sortDirection === 'asc' ? 1 : -1;
-        // 空白は昇順・降順とも末尾とする
+        // 空白は昇順・降順とも末尾とする。ただし受付番号の空白（未採番）は 0 として扱う（昇順で先頭）
         const isBlank = (v) => v === null || v === undefined || v === '';
+        const value = (row) => (fieldName === 'uketukeNo' && isBlank(row.uketukeNo) ? 0 : row[fieldName]);
         this.searchData = [...this.searchData].sort((a, b) => {
-            const x = a[fieldName];
-            const y = b[fieldName];
+            const x = value(a);
+            const y = value(b);
             if (isBlank(x) || isBlank(y)) {
                 return isBlank(x) - isBlank(y);
             }
@@ -443,7 +468,8 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
 
     // ========== クリア ==========
     // 画面を開いた時の状態に戻す（従事事業キー部は JUJ080 から引き継いだ値に戻す）
-    handleClearSearch() {
+    async handleClearSearch() {
+        await this.waitForInputs();
         this.initKey();
         this.condition = emptyCondition();
         this.names = emptyNames();
