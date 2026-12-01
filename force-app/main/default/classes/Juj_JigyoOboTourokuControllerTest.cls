@@ -544,7 +544,7 @@ private class Juj_JigyoOboTourokuControllerTest {
             save(addRequest(MEMBER_NO));
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
-            Assert.areEqual('従事可能日に退会日（2026/11/07）より後の日付が含まれています。（2026/11/08）', e.getMessage());
+            Assert.areEqual('従事可能日に退会日（2026/11/07）より後の日付が含まれています。', e.getMessage());
         }
         Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '登録しないこと');
     }
@@ -569,13 +569,13 @@ private class Juj_JigyoOboTourokuControllerTest {
             save(addRequest(SODANIN_NO));
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
-            Assert.areEqual('従事可能日に退任日（2026/11/01）より後の日付が含まれています。（2026/11/08）', e.getMessage());
+            Assert.areEqual('従事可能日に退任日（2026/11/01）より後の日付が含まれています。', e.getMessage());
         }
     }
 
-    // 退会チェック：退会日より後の従事可能日が複数ある場合は、昇順にすべて表示する
+    // 退会チェック：退会日より後の従事可能日が複数ある場合も、メッセージは退会日のみ（メッセージ ID も設定）
     @IsTest
-    static void checkTaikai_multipleDates_listed() {
+    static void checkTaikai_multipleDates() {
         Juj_JigyoOboTourokuController.JujishaInfo jujisha = new Juj_JigyoOboTourokuController.JujishaInfo();
         jujisha.jujishaType = 'MEMBER';
         jujisha.taikaiDate = Date.newInstance(2026, 11, 5);
@@ -587,7 +587,7 @@ private class Juj_JigyoOboTourokuControllerTest {
             });
             Assert.fail('例外が発生すること');
         } catch (Juj_JigyoOboTourokuController.JujiOboException e) {
-            Assert.areEqual('従事可能日に退会日（2026/11/05）より後の日付が含まれています。（2026/11/10、2026/12/01）', e.getMessage());
+            Assert.areEqual('従事可能日に退会日（2026/11/05）より後の日付が含まれています。', e.getMessage());
             Assert.areEqual(Juj_JigyoOboTourokuController.E_TAIKAI[0], e.messageId);
         }
     }

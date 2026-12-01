@@ -68,11 +68,11 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final List<String> E_JUJISHA_NOT_FOUND = new List<String>{ 'WLP007-0009', '従事者が存在しません。' }; // No.17
     @TestVisible
     private static final List<String> E_NO_JISSHIBI = new List<String>{ 'JUJ080-E002', '実施日が登録されていません。' }; // No.14
-    // 【要確認】メッセージ ID・文言は暫定。{0}：退会日／退任日、{1}：退会年月日、{2}：退会日より後の従事可能日（「、」区切り）
+    // 【要確認】メッセージ ID・文言は暫定。{0}：退会日／退任日、{1}：退会年月日
     @TestVisible
     private static final List<String> E_TAIKAI = new List<String>{
         'JUJ080-E005',
-        '従事可能日に{0}（{1}）より後の日付が含まれています。（{2}）'
+        '従事可能日に{0}（{1}）より後の日付が含まれています。'
     }; // No.17-2
     @TestVisible
     private static final List<String> E_ALREADY_EXISTS = new List<String>{
@@ -856,37 +856,25 @@ public with sharing class Juj_JigyoOboTourokuController {
     // ==================== 共通部品のチェック ====================
     // 一括割当実行中の場合はエラー
     // 退会チェック：時間帯を選択した従事可能日に、退会日（相談員は退任日）より後の日付があればエラー（同日は可、退会日が空ならチェックしない）
-    // メッセージには退会日と、退会日より後の従事可能日（昇順）を表示する（取り消す日付が分かるように）
+    // メッセージには退会日（相談員は退任日）を表示する（取り消す日付が分かるように）
     @TestVisible
     private static void checkTaikai(JujishaInfo jujisha, List<KanoubiDate> kanoubiDates) {
         if (jujisha.taikaiDate == null || kanoubiDates == null) {
             return;
         }
-        List<Date> afterDates = new List<Date>();
         for (KanoubiDate kanoubi : kanoubiDates) {
             if (kanoubi.timeSlots == null || kanoubi.timeSlots.isEmpty() || String.isBlank(kanoubi.kanoubiDate)) {
                 continue;
             }
-            Date kanoubiDate = Date.valueOf(kanoubi.kanoubiDate);
-            if (kanoubiDate > jujisha.taikaiDate) {
-                afterDates.add(kanoubiDate);
+            if (Date.valueOf(kanoubi.kanoubiDate) > jujisha.taikaiDate) {
+                JujiOboException e = error(E_TAIKAI);
+                e.setMessage(String.format(E_TAIKAI[1], new List<Object>{
+                    jujisha.jujishaType == TYPE_MEMBER ? '退会日' : '退任日',
+                    toSlashDate(jujisha.taikaiDate)
+                }));
+                throw e;
             }
         }
-        if (afterDates.isEmpty()) {
-            return;
-        }
-        afterDates.sort();
-        List<String> dateTexts = new List<String>();
-        for (Date d : afterDates) {
-            dateTexts.add(toSlashDate(d));
-        }
-        JujiOboException e = error(E_TAIKAI);
-        e.setMessage(String.format(E_TAIKAI[1], new List<Object>{
-            jujisha.jujishaType == TYPE_MEMBER ? '退会日' : '退任日',
-            toSlashDate(jujisha.taikaiDate),
-            String.join(dateTexts, '、')
-        }));
-        throw e;
     }
 
     // 日付 → 'yyyy/MM/dd'
