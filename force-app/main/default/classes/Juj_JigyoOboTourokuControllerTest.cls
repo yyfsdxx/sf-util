@@ -10,7 +10,7 @@ private class Juj_JigyoOboTourokuControllerTest {
     private static final String NENDO = '2026';
     private static final String WRONG_JIGYO_NO = '9999999';
     private static final String MEMBER_NO = '1234567';
-    private static final String SODANIN_NO = '7654321';
+    private static final String SODANIN_NO = '9654321'; // 相談員番号は 9 始まりの7桁の数字
     private static final String KEIKEN_ARI = '1'; // 従事経験「有」の API 参照名
 
     @TestSetup

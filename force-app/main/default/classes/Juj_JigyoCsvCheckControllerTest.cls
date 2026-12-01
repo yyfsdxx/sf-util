@@ -12,8 +12,8 @@ private class Juj_JigyoCsvCheckControllerTest {
     private static final String NENDO = '2026';
     private static final String SIBU_CODE = '001';
     private static final String MEMBER_NO = '1234567';
-    private static final String SODANIN_NO = '7654329'; // 7 桁目が 9＝相談員（D-16）
-    private static final String WRONG_NO = '9999999';
+    private static final String SODANIN_NO = '9654321'; // 9 で始まる 7 桁＝相談員（D-16）
+    private static final String WRONG_NO = '1999999'; // 存在しない会員番号（9 で始まる 7 桁は相談員番号のため使わない）
     private static final String DAY1 = '20261101';
     private static final String DAY2 = '20261102';
     private static final String DAY3 = '20261103';
@@ -376,7 +376,7 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isFalse(result.contains('oubo:2:49'), '曜日フラグあり');
         Assert.isFalse(result.contains('oubo:2:48'), '受付番号：同じ従事者の応募は No.48 ではない（No.47）');
         Assert.isTrue(result.contains('oubo:3:48'), '受付番号：他の従事者の応募と重複');
-        Assert.isFalse(result.contains('oubo:3:45'), '相談員（7 桁目 9）は相談員マスタで見つかる');
+        Assert.isFalse(result.contains('oubo:3:45'), '相談員（9 で始まる 7 桁）は相談員マスタで見つかる');
         Assert.isTrue(result.contains('ouboMeisai:2:61'), '応募明細 重複');
         Assert.isTrue(result.contains('ouboMeisai:2:62'), '割当登録済み');
         Assert.isTrue(result.contains('wariate:2:68'), '割当 重複');
@@ -821,12 +821,13 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.areEqual(new Map<String, Integer>{ '0900-1700' => 3 }, fromTime, '開始時間・終了時間');
     }
 
-    // 登録番号の 7 桁目が 9 なら相談員（D-16）
+    // 登録番号が 9 で始まる 7 桁なら相談員（12/01。D-16）
     @IsTest
     static void isSoudaninNo() {
-        Assert.isTrue(Juj_JigyoCsvCheckController.isSoudaninNo('7654329'), '7 桁目 9');
-        Assert.isFalse(Juj_JigyoCsvCheckController.isSoudaninNo('1234567'), '7 桁目 9 以外');
-        Assert.isFalse(Juj_JigyoCsvCheckController.isSoudaninNo('12349'), '7 桁未満');
+        Assert.isTrue(Juj_JigyoCsvCheckController.isSoudaninNo('9654321'), '9 で始まる 7 桁');
+        Assert.isFalse(Juj_JigyoCsvCheckController.isSoudaninNo('1234567'), '9 以外で始まる');
+        Assert.isFalse(Juj_JigyoCsvCheckController.isSoudaninNo('1234569'), '7 桁目が 9（旧ルール）は会員');
+        Assert.isFalse(Juj_JigyoCsvCheckController.isSoudaninNo('96543'), '7 桁未満');
         Assert.isFalse(Juj_JigyoCsvCheckController.isSoudaninNo(null), 'null');
     }
 

@@ -369,7 +369,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
                 records.add(
                     new Juji_Jigyo_Oubo__c(
                         Oubo_Juji_Jigyo__c = jigyoId,
-                        Oubo_Kaiin__c = soudanin ? null : person, // 登録番号の 7 桁目で判定（D-16）。会員区分は登録しない
+                        Oubo_Kaiin__c = soudanin ? null : person, // 登録番号が 9 で始まる 7 桁か で判定（D-16）。会員区分は登録しない
                         Oubo_Soudanin_Master__c = soudanin ? person : null,
                         Oubo_Uketuke_No__c = dec(r, 'uketukeNo'), // 最終受付番号は登録しない（D-12）
                         Oubo_Juji_Kano_Yobi_Flag_Sun__c = apiOr(r, 'yobiSun', FLAG_OFF),
@@ -580,7 +580,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
     // 部品
     // ============================================================
 
-    /** 登録番号から従事者を特定する（7 桁目が 9 なら相談員マスタ、それ以外は会員。D-16） */
+    /** 登録番号から従事者を特定する（9 で始まる 7 桁なら相談員マスタ、それ以外は会員。D-16） */
     private Id personOfNo(String torokuNo) {
         return Juj_JigyoCsvCheckController.isSoudaninNo(torokuNo) ? soudaninByNo.get(torokuNo) : contactByNo.get(torokuNo);
     }

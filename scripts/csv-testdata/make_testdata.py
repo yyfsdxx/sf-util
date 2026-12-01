@@ -112,17 +112,17 @@ OK_ROWS = {
     ],
     'oubo': [
         {**JIGYO1, **BASE['oubo']},
-        {**JIGYO1, **BASE['oubo'], 'torokuNo': '7654329', 'uketukeNo': '2', 'kaiinKubun': '2', 'kotei': '', 'keitai': '',
+        {**JIGYO1, **BASE['oubo'], 'torokuNo': '9654321', 'uketukeNo': '2', 'kaiinKubun': '2', 'kotei': '', 'keitai': '',
          'fax': '0120-123-456'},
     ],
     'ouboMeisai': [
         {**JIGYO1, **BASE['ouboMeisai']},
         {**JIGYO1, **BASE['ouboMeisai'], 'jujiKanoBi': '20260411', 'kaisiJikoku': '0900', 'syuryoJikoku': '1200'},
-        {**JIGYO1, **BASE['ouboMeisai'], 'torokuNo': '7654329', 'jujiKanoBi': '20260411', 'kaisiJikoku': '1300', 'syuryoJikoku': '1500'},
+        {**JIGYO1, **BASE['ouboMeisai'], 'torokuNo': '9654321', 'jujiKanoBi': '20260411', 'kaisiJikoku': '1300', 'syuryoJikoku': '1500'},
     ],
     'wariate': [
         {**JIGYO1, **BASE['wariate']},
-        {**JIGYO1, **BASE['wariate'], 'torokuNo': '7654329', 'jujiNengapi': '20260411', 'kaisiJikoku': '1300', 'syuryoJikoku': '1500', 'wariFlag': '1',
+        {**JIGYO1, **BASE['wariate'], 'torokuNo': '9654321', 'jujiNengapi': '20260411', 'kaisiJikoku': '1300', 'syuryoJikoku': '1500', 'wariFlag': '1',
          'kakuteiFlag': '', 'jujiFlag': '0'},
     ],
     'jisseki': [
@@ -211,7 +211,7 @@ NG_CASES = [
     ('jisseki', 'No.77：謝金額がマイナス', dict(syakingaku='-1'), [77]),
     ('jisseki', 'No.78：本店社員で謝金源泉税額あり', dict(zeirisiKubun='2', hojinNo='000001', hojinEdaban='001'), [78]),
     ('jisseki', 'No.76：会員で税理士区分＝7', dict(zeirisiKubun='7'), [76]),
-    ('jisseki', 'No.76：相談員で税理士区分＝1', dict(torokuNo='7654329'), [76]),
+    ('jisseki', 'No.76：相談員で税理士区分＝1', dict(torokuNo='9654321'), [76]),
     ('jisseki', 'No.9：税理士区分＝9', dict(zeirisiKubun='9'), [9]),
     ('jisseki', 'No.85：従事事績が 0', dict(jujiJiseki='0'), [85]),
     ('jisseki', 'No.79：振込個人で振込先がすべて空（5 件）',

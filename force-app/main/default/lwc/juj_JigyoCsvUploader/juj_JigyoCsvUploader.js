@@ -680,8 +680,8 @@ function toJikantaiText(d) {
     return slots ? slots.map((x) => `${slotKey(x.start, x.end)}:${x.count}`).join(JIKANTAI_SEPARATOR) : `DEFAULT:${d.bosyuNinzu}`;
 }
 
-/** 相談員番号か（登録番号の 7 桁目が 9。Apex の isSoudaninNo と同じ。D-16） */
-const isSoudaninNo = (no) => typeof no === 'string' && no.length >= 7 && no.charAt(6) === '9';
+/** 相談員番号か（登録番号が 9 で始まる 7 桁。Apex の isSoudaninNo と同じ。12/01。D-16） */
+const isSoudaninNo = (no) => typeof no === 'string' && no.length === 7 && no.charAt(0) === '9';
 /** No.13・80：支払調書区分（交通費）を空とする場合（交通費支払方法＝交通費無 または 交通費課税区分＝課税無。課税区分が空の場合は 課税無 としない） */
 const isKotuhiTyosyoNasi = (d) => d.kotuhiHoho === CODE_NASI || d.kotuhiKazei === CODE_KAZEI_NASI;
 /** No.11・13：交通費額・交通費課税区分・支払調書区分（交通費）を必須としない 交通費支払方法（交通費無・旅費規程。入力規則 11～14） */
@@ -1118,7 +1118,7 @@ const ROW_CHECKS = {
             }
         },
         {
-            no: 76, // 税理士区分 と 登録番号 の組み合わせ：1～6 は会員、7・8 は相談員（登録番号の 7 桁目が 9）（11/12。D-59）
+            no: 76, // 税理士区分 と 登録番号 の組み合わせ：1～6 は会員、7・8 は相談員（登録番号が 9 で始まる 7 桁）（11/12。D-59）
             refs: ['zeirisiKubun', 'torokuNo'],
             run: (d, ctx, L) => {
                 const soudanin = isSoudaninNo(d.torokuNo);

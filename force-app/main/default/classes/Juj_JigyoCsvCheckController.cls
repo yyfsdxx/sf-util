@@ -484,7 +484,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
 
         // 会員・相談員マスタ（No.45・58・66・86・88）。退会者も含める【要確認 D-42】
-        // 登録番号の 7 桁目が 9 なら相談員、それ以外は会員（11/11。D-16）。親税理士番号は会員のみ
+        // 登録番号が 9 で始まる 7 桁なら相談員、それ以外は会員（12/01。D-16）。親税理士番号は会員のみ
         Set<String> kaiinNos = new Set<String>(oyaNos);
         Set<String> soudaninNos = new Set<String>();
         for (String no : torokuNos) {
@@ -1196,14 +1196,14 @@ public with sharing class Juj_JigyoCsvCheckController {
         return jigyoIds.size() > 1 || !jigyoIds.contains(c.existing.Id);
     }
 
-    /** 登録番号から従事者を特定する（7 桁目が 9 なら相談員マスタ、それ以外は会員。D-16） */
+    /** 登録番号から従事者を特定する（9 で始まる 7 桁なら相談員マスタ、それ以外は会員。D-16） */
     private Id personOfNo(String torokuNo) {
         return isSoudaninNo(torokuNo) ? soudaninByNo.get(torokuNo) : contactByNo.get(torokuNo);
     }
 
-    /** 相談員番号か（登録番号の 7 桁目が 9。11/11 本人） */
+    /** 相談員番号か（登録番号が 9 で始まる 7 桁。12/01 本人。11/11 の「7 桁目が 9」から変更） */
     public static Boolean isSoudaninNo(String torokuNo) {
-        return torokuNo != null && torokuNo.length() >= 7 && torokuNo.substring(6, 7) == '9';
+        return torokuNo != null && torokuNo.length() == 7 && torokuNo.startsWith('9');
     }
 
     private static Id personOf(Id kaiin, Id soudanin) {

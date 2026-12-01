@@ -10,7 +10,7 @@
 String NENDO = '2026';
 List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '9990004', '9990005', '9990006', '9990007', '9990008' }; // 事業 A〜H
 List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004', 'T100005' }; // 会員の登録番号
-List<String> SODANIN_NOS = new List<String>{ 'T900001', 'T900002', 'T900003' }; // 相談員番号
+List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; // 相談員番号（9 始まりの7桁の数字。2026/12/01 変更）
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
 List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名

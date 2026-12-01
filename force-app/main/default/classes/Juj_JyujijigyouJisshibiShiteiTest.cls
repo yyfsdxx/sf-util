@@ -9,7 +9,7 @@ private class Juj_JyujijigyouJisshibiShiteiTest {
     private static final String NENDO = '2026';
     private static final String WRONG_JIGYO_NO = '9999999';
     private static final String MEMBER_NO = '1234567';
-    private static final String SODANIN_NO = '7654321';
+    private static final String SODANIN_NO = '9654321'; // 相談員番号は 9 始まりの7桁の数字
 
     @TestSetup
     static void setup() {

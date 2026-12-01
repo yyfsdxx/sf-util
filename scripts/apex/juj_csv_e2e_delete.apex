@@ -12,10 +12,9 @@ List<String> JIGYO_NOS = new List<String>();
 for (Integer i = 9980001; i <= 9980099; i++) JIGYO_NOS.add(String.valueOf(i));
 List<String> KAIIN_NOS = new List<String>();
 List<String> SODANIN_NOS = new List<String>();
-for (Integer i = 8810001; i <= 8810099; i++) {
-    String no = String.valueOf(i);
-    if (no.right(1) == '9') SODANIN_NOS.add(no); else KAIIN_NOS.add(no);
-}
+for (Integer i = 8810001; i <= 8810099; i++) KAIIN_NOS.add(String.valueOf(i));
+for (Integer i = 9881001; i <= 9881099; i++) SODANIN_NOS.add(String.valueOf(i));
+SODANIN_NOS.addAll(new List<String>{ '8810009', '8810019' }); // 旧ルール（7 桁目が 9）で作成した相談員の削除
 List<String> BASYO_NOS = new List<String>();
 for (Integer i = 1; i <= 9; i++) BASYO_NOS.add('C00000000' + i);
 List<String> SIBU_CODES = new List<String>{ '991', '992', '993' };

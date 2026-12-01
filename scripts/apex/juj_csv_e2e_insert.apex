@@ -12,13 +12,11 @@ String NENDO = '2026';
 // 従事事業No.：9980001～9980099（9980001～9980005：本スクリプト、9980011～：CSV）
 List<String> JIGYO_NOS = new List<String>();
 for (Integer i = 9980001; i <= 9980099; i++) JIGYO_NOS.add(String.valueOf(i));
-// 登録番号：8810001～8810099（7 桁目が 9：相談員、それ以外：会員）
+// 登録番号：会員 8810001～8810099、相談員 9881001～9881099（相談員は 9 で始まる 7 桁。12/01）
 List<String> KAIIN_NOS = new List<String>();
 List<String> SODANIN_NOS = new List<String>();
-for (Integer i = 8810001; i <= 8810099; i++) {
-    String no = String.valueOf(i);
-    if (no.right(1) == '9') SODANIN_NOS.add(no); else KAIIN_NOS.add(no);
-}
+for (Integer i = 8810001; i <= 8810099; i++) KAIIN_NOS.add(String.valueOf(i));
+for (Integer i = 9881001; i <= 9881099; i++) SODANIN_NOS.add(String.valueOf(i));
 // 従事場所No.：C000000001～C000000009
 List<String> BASYO_NOS = new List<String>();
 for (Integer i = 1; i <= 9; i++) BASYO_NOS.add('C00000000' + i);
@@ -61,7 +59,7 @@ Juji_Basyo_Master__c c3 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000
 Juji_Basyo_Master__c c4 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000004', JujM_Juji_Basyo_Name__c = 'CSVテスト会場4', JujM_Sibu_Code__c = '993', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
 insert new List<Juji_Basyo_Master__c>{ c1, c2, c3, c4 };
 
-// ---------- 3. 会員 8810001～8810008、相談員 8810009（個人）・8810019（法人）----------
+// ---------- 3. 会員 8810001～8810008、相談員 9881001（個人）・9881002（法人）----------
 Map<String, Contact> kaiin = new Map<String, Contact>();
 for (Integer i = 1; i <= 8; i++) {
     String no = '881000' + i;
@@ -72,8 +70,8 @@ allowDup.DuplicateRuleHeader.allowSave = true; // 重複ルールの警告を無
 allowDup.OptAllOrNone = true;
 Database.insert(kaiin.values(), allowDup);
 Database.insert(new List<Soudanin_Master__c>{
-    new Soudanin_Master__c(SouM_Sodanin_No__c = '8810009', SouM_Sodanin_Name__c = 'CSVテスト 相談員個人', SouM_Kojin_Hojin_Kubun__c = '個人'),
-    new Soudanin_Master__c(SouM_Sodanin_No__c = '8810019', SouM_Sodanin_Name__c = 'CSVテスト 相談員法人', SouM_Kojin_Hojin_Kubun__c = '法人')
+    new Soudanin_Master__c(SouM_Sodanin_No__c = '9881001', SouM_Sodanin_Name__c = 'CSVテスト 相談員個人', SouM_Kojin_Hojin_Kubun__c = '個人'),
+    new Soudanin_Master__c(SouM_Sodanin_No__c = '9881002', SouM_Sodanin_Name__c = 'CSVテスト 相談員法人', SouM_Kojin_Hojin_Kubun__c = '法人')
 }, allowDup);
 
 // ---------- 4. 懲戒処分等履歴（8810005：業務停止 2026/01/01～2027/12/31。No.67）----------

@@ -12,7 +12,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
     private static final String NENDO = '2026';
     private static final String SIBU_CODE = '001';
     private static final String MEMBER_NO = '1234567';
-    private static final String SODANIN_NO = '7654329'; // 7 桁目が 9＝相談員（D-16）
+    private static final String SODANIN_NO = '9654321'; // 9 で始まる 7 桁＝相談員（D-16）
     private static final String HOJIN_NO = '123456';
     private static final String HOJIN_EDABAN = '001';
     private static final String DAY1 = '20261101';
@@ -274,7 +274,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
         }
         Assert.areEqual('1', oubo.get('kaiin').Oubo_Juji_Kano_Yobi_Flag_Mon__c, '曜日フラグ');
         Assert.areEqual('0', oubo.get('kaiin').Oubo_Juji_Kano_Yobi_Flag_Sun__c, '曜日フラグ 省略時 0');
-        Assert.isNotNull(oubo.get('soudanin').Oubo_Soudanin_Master__c, '7 桁目 9 は相談員マスタ');
+        Assert.isNotNull(oubo.get('soudanin').Oubo_Soudanin_Master__c, '9 で始まる 7 桁は相談員マスタ');
 
         Juji_Jigyo_Oubo_Meisai__c om = [
             SELECT Oubo_Meisa_Juji_Jigyo_Oubo__c, Oubo_Meisai_Kaisi_Jikoku__c, Oubo_Meisai_Syuryo_Jikoku__c

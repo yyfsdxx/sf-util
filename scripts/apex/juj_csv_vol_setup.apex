@@ -44,7 +44,7 @@ if (ginkos.isEmpty()) {
     throw new IllegalArgumentException('銀行コード 9801 が既にあります（テスト用ではない）。キーを変更してください');
 }
 
-// ---------- 会員（8830000 から末尾 9 を除いて MEMBERS 件）----------
+// ---------- 会員（8830000 から末尾 9 を除いて MEMBERS 件。末尾 9 を除くのは 相談員番号の旧ルールの名残。登録済みの会員と番号を合わせるため維持）----------
 List<String> nos = new List<String>();
 for (Integer n = 8830000; n < 8850000 && nos.size() < MEMBERS; n++) {
     if (Math.mod(n, 10) != 9) nos.add(String.valueOf(n));
