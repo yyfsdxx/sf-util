@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業応募 単体テスト用 応募明細の操作スクリプト（時間帯1件版のみ）
-// 内容：OB1（T100002・事業A）の応募明細を追加・削除・更新し、他ユーザ（マイページ等）の変更を再現する
+// 内容：OB1（8999902・事業A）の応募明細を追加・削除・更新し、他ユーザ（マイページ等）の変更を再現する
 // 実行：sf apex run --file scripts/apex/juj_testdata_oubomeisai.apex --target-org <alias>
 // 使うテスト（19-2）：080 No.10-14（重複）、No.11-9〜11-11（応募明細の排他）
 //   No.10-14 ：OB1 を画面で開く前に「追加」を実行する
@@ -13,7 +13,7 @@ String OPERATION = 'ADD';
 
 Juji_Jigyo_Oubo__c ob = [
     SELECT Id, Oubo_Juji_Jigyo__c FROM Juji_Jigyo_Oubo__c
-    WHERE Oubo_Kaiin__r.Kaii_Toroku_No__c = 'T100002' AND Oubo_Juji_Jigyo__r.Juji_Juji_Jigyo_No__c = '9990001'
+    WHERE Oubo_Kaiin__r.Kaii_Toroku_No__c = '8999902' AND Oubo_Juji_Jigyo__r.Juji_Juji_Jigyo_No__c = '9990001'
     AND Oubo_Juji_Jigyo__r.Juji_Jisi_Nendo__c = '2026'
     LIMIT 1
 ];

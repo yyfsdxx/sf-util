@@ -1633,9 +1633,9 @@ export default class JujJigyoCsvUploader extends LightningElement {
     isErrorModalOpen = false;
 
     @track rows = [
-        { id: '1', fileKey: FILE_KEY.JIGYO, label: '従事事業', fileName: '', isChecked: false },
+        { id: '1', fileKey: FILE_KEY.JIGYO, label: '従事事業ヘッダ', fileName: '', isChecked: false },
         { id: '2', fileKey: FILE_KEY.MEISAI, label: '従事事業明細', fileName: '', isChecked: false },
-        { id: '3', fileKey: FILE_KEY.OUBO, label: '従事事業応募', fileName: '', isChecked: false },
+        { id: '3', fileKey: FILE_KEY.OUBO, label: '従事事業応募ヘッダ', fileName: '', isChecked: false },
         { id: '4', fileKey: FILE_KEY.OUBO_MEISAI, label: '従事事業応募明細', fileName: '', isChecked: false },
         { id: '5', fileKey: FILE_KEY.WARIATE, label: '従事事業割当', fileName: '', isChecked: false },
         { id: '6', fileKey: FILE_KEY.JISSEKI, label: '従事事業実績', fileName: '', isChecked: false }

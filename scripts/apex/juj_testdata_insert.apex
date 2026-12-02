@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 登録スクリプト
-// 内容：`20 単体テスト データ（作業用）` の 43件（時間帯1件版）
+// 内容：`20 単体テスト データ（作業用）` の 46件（時間帯1件版）
 // 実行：sf apex run --file scripts/apex/juj_testdata_insert.apex --target-org <alias>
 // ※ 登録のみ行う。キーが一致するデータが既にある場合はエラーで中断する（作り直す場合は juj_testdata_reset.apex）
 // ※ エラーの場合はすべて取り消される（エラーメッセージに対象の項目・入力規則が表示される）
@@ -14,7 +14,7 @@ Boolean SLOT_VERSION = true;
 // ※ org の既存データと重複する場合はここを変更する。insert・reset・delete・check の4本とも同じ値にすること
 String NENDO = '2026';
 List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '9990004', '9990005', '9990006', '9990007', '9990008' }; // 事業 A〜H
-List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004', 'T100005' }; // 会員の登録番号
+List<String> KAIIN_NOS = new List<String>{ '8999901', '8999902', '8999903', '8999904', '8999905' }; // 会員の登録番号（7桁の数字。9 始まりは相談員のため 8 始まり。2026/12/02 変更）
 List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; // 相談員番号（9 始まりの7桁の数字。2026/12/01 変更）
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
@@ -171,7 +171,7 @@ allowDup.DuplicateRuleHeader.allowSave = true; // 重複ルールの警告を無
 allowDup.OptAllOrNone = true;
 // 退会者（退会年月日 2026/11/05。080 退会チェック確認用：事業A の 11/03 は可、11/10 はエラー）
 Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = 'テスト 退会', AccountId = acc1.Id, Kaii_Sibu__c = acc1.Id,
-    Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'タイカイ', Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 5));
+    Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'タイカイ', Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 10)); // 事業A の実施日 11/03（前）・11/10（同日）・12/01（後）で確認
 Database.insert(new List<Contact>{ m1, m2, m3, m4, m5 }, allowDup);
 
 // ---------- 6. 相談員マスタ ----------
@@ -192,8 +192,8 @@ ob1.Oubo_Biko__c = '備考テスト';
 ob1.Oubo_Skill_Syotoku_Zei__c = '5';
 Juji_Jigyo_Oubo__c ob2 = newOubo(jigyo.get('A').Id, m3.Id, null, 2, 'Tue');
 Juji_Jigyo_Oubo__c ob3 = newOubo(jigyo.get('A').Id, null, s2.Id, 3, '');
-Juji_Jigyo_Oubo__c ob4 = newOubo(jigyo.get('A').Id, null, s1.Id, null, ''); // マイページからの応募（未採番。受付番号 0 は入力規則で登録できないため空）
-Juji_Jigyo_Oubo__c ob5 = newOubo(jigyo.get('G').Id, m1.Id, null, null, ''); // 未採番
+Juji_Jigyo_Oubo__c ob4 = newOubo(jigyo.get('A').Id, null, s1.Id, 0, ''); // マイページからの応募（未採番＝受付番号 0。入力規則は 0 以上。12/02）
+Juji_Jigyo_Oubo__c ob5 = newOubo(jigyo.get('G').Id, m1.Id, null, null, ''); // 未採番（受付番号 空）
 Juji_Jigyo_Oubo__c ob6 = newOubo(jigyo.get('H').Id, m1.Id, null, 1, '');
 Juji_Jigyo_Oubo__c ob7 = newOubo(jigyo.get('H').Id, m3.Id, null, 2, '');
 insert new List<Juji_Jigyo_Oubo__c>{ ob1, ob2, ob3, ob4, ob5, ob6, ob7 };
@@ -202,9 +202,13 @@ insert new List<Juji_Jigyo_Oubo__c>{ ob1, ob2, ob3, ob4, ob5, ob6, ob7 };
 List<Juji_Jigyo_Oubo_Meisai__c> obMeisais = new List<Juji_Jigyo_Oubo_Meisai__c>();
 if (SLOT_VERSION) {
     // 時間帯1件版：OM1（OB1：11/03 13:00-15:00）、OM2・OM3（OB2：11/03 の2時間帯。1日に複数時間帯の応募）
+    // 割当がある従事者の応募は、割当の日時を応募明細に含める（登録時の割当チェック。OM4：OB2 の WR1、OM5・OM6：OB3 の WR2）
     obMeisais.add(newOuboMeisai(ob1.Id, jigyo.get('A').Id, '2026-11-03', '13:00', '15:00', null));
     obMeisais.add(newOuboMeisai(ob2.Id, jigyo.get('A').Id, '2026-11-03', '09:00', '12:00', null)); // OM2
     obMeisais.add(newOuboMeisai(ob2.Id, jigyo.get('A').Id, '2026-11-03', '13:00', '15:00', null)); // OM3
+    obMeisais.add(newOuboMeisai(ob2.Id, jigyo.get('A').Id, '2026-11-10', '10:00', '11:00', null)); // OM4
+    obMeisais.add(newOuboMeisai(ob3.Id, jigyo.get('A').Id, '2026-11-03', '09:00', '12:00', null)); // OM5
+    obMeisais.add(newOuboMeisai(ob3.Id, jigyo.get('A').Id, '2026-11-03', '13:00', '15:00', null)); // OM6
 } else {
     obMeisais.add(newOuboMeisai(ob1.Id, jigyo.get('A').Id, '2026-11-03', null, null, '[{"startTime":"13:00","endTime":"15:00"}]'));
     obMeisais.add(newOuboMeisai(ob6.Id, jigyo.get('H').Id, '2026-11-10', null, null, null)); // 時間帯なしの日付

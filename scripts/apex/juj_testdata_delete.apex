@@ -9,7 +9,10 @@
 // ※ org の既存データと重複する場合はここを変更する。insert・reset・delete・check の4本とも同じ値にすること
 String NENDO = '2026';
 List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '9990004', '9990005', '9990006', '9990007', '9990008' }; // 事業 A〜H
-List<String> KAIIN_NOS = new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004', 'T100005' }; // 会員の登録番号
+List<String> KAIIN_NOS = new List<String>{ '8999901', '8999902', '8999903', '8999904', '8999905' }; // 会員の登録番号（7桁の数字。9 始まりは相談員のため 8 始まり。2026/12/02 変更）
+// 削除は旧キー（T100001〜T100005。2026/12/02 より前のテストデータ）も対象とする
+List<String> DELETE_KAIIN_NOS = new List<String>(KAIIN_NOS);
+DELETE_KAIIN_NOS.addAll(new List<String>{ 'T100001', 'T100002', 'T100003', 'T100004', 'T100005' });
 List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; // 相談員番号（9 始まりの7桁の数字。2026/12/01 変更）
 // 削除は旧キー（T900001〜T900003。2026/12/01 より前のテストデータ）も対象とする
 List<String> DELETE_SODANIN_NOS = new List<String>(SODANIN_NOS);
@@ -23,7 +26,7 @@ List<Juji_Jigyo__c> jigyos = [
     WHERE Juji_Juji_Jigyo_No__c IN :JIGYO_NOS AND Juji_Jisi_Nendo__c = :NENDO
 ];
 List<Juji_Jigyo_Oubo__c> oubos = [SELECT Id FROM Juji_Jigyo_Oubo__c WHERE Oubo_Juji_Jigyo__c IN :jigyos];
-List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE Kaii_Toroku_No__c IN :KAIIN_NOS];
+List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE Kaii_Toroku_No__c IN :DELETE_KAIIN_NOS];
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :DELETE_SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
 List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES];
