@@ -19,7 +19,7 @@ List<String> DELETE_SODANIN_NOS = new List<String>(SODANIN_NOS);
 DELETE_SODANIN_NOS.addAll(new List<String>{ 'T900001', 'T900002', 'T900003' });
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
-List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
+List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所', 'テスト東支部' }; // 事務所・法人名（3件目は支部事務局。2026/12/03 追加）
 
 List<Juji_Jigyo__c> jigyos = [
     SELECT Id, Juji_Juji_Jigyo_No__c, Juji_Juji_Jigyo_Name__c FROM Juji_Jigyo__c
@@ -30,14 +30,18 @@ List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE K
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :DELETE_SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
 List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES];
+// 職員（支部事務局の職員の Contact。登録番号なし）：テスト用 Account に紐づく、登録番号が空の Contact
+List<Contact> staffs = [SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null];
 
-// 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・相談員 → 従事場所マスタ → 事務所・法人
+// 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
+// ※ 職員の Contact にユーザ（Experience Cloud）を作成した場合は削除できないため、先にユーザを無効化する
 delete oubos;
 delete jigyos;
 delete members;
+delete staffs;
 delete sodanins;
 delete basyos;
 delete accounts;
 
-System.debug(LoggingLevel.ERROR, '削除完了：応募 ' + oubos.size() + '、従事事業 ' + jigyos.size() + '、会員 ' + members.size()
+System.debug(LoggingLevel.ERROR, '削除完了：応募 ' + oubos.size() + '、従事事業 ' + jigyos.size() + '、会員 ' + members.size() + '、職員 ' + staffs.size()
     + '、相談員 ' + sodanins.size() + '、従事場所マスタ ' + basyos.size() + '、事務所・法人 ' + accounts.size());

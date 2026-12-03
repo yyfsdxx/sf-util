@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 初期化スクリプト（削除して再登録）
-// 内容：`20 単体テスト データ（作業用）` の 46件（時間帯1件版）
+// 内容：`20 単体テスト データ（作業用）` の 48件（時間帯1件版）
 // 実行：sf apex run --file scripts/apex/juj_testdata_reset.apex --target-org <alias>
 // ※ テストで変更・削除したデータを、本スクリプトの最新の状態に戻す（キーが一致するデータを削除してから登録する。何度実行しても同じ状態になる）
 // ※ 登録内容は juj_testdata_insert.apex と同じ。登録内容を変更する場合は両方を修正すること
@@ -25,7 +25,7 @@ List<String> DELETE_SODANIN_NOS = new List<String>(SODANIN_NOS);
 DELETE_SODANIN_NOS.addAll(new List<String>{ 'T900001', 'T900002', 'T900003' });
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
-List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
+List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所', 'テスト東支部' }; // 事務所・法人名（3件目は支部事務局。2026/12/03 追加）
 
 // ---------- 既存のテストデータの削除（juj_testdata_delete.apex と同じ条件）----------
 List<Juji_Jigyo__c> jigyos = [
@@ -37,10 +37,14 @@ List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE K
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :DELETE_SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
 List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES];
-// 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・相談員 → 従事場所マスタ → 事務所・法人
+// 職員（支部事務局の職員の Contact。登録番号なし）：テスト用 Account に紐づく、登録番号が空の Contact
+List<Contact> staffs = [SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null];
+// 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
+// ※ 職員の Contact にユーザ（Experience Cloud）を作成した場合は削除できないため、先にユーザを無効化する
 delete oubos;
 delete jigyos;
 delete members;
+delete staffs;
 delete sodanins;
 delete basyos;
 delete accounts;
@@ -48,7 +52,9 @@ delete accounts;
 // ---------- 1. Account（事務所・法人）----------
 Account acc1 = new Account(Name = ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部');
 Account acc2 = new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部');
-insert new List<Account>{ acc1, acc2 };
+// 支部事務局（支部区分＝支部）。職員 ST1 の所属（職員の Contact の AccountId は所属の事務局：13 B-29）
+Account acc3 = new Account(Name = ACCOUNT_NAMES[2], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部', Jims_sibu_kubun__c = '2:支部');
+insert new List<Account>{ acc1, acc2, acc3 };
 
 // ---------- 2. 従事場所マスタ（支部コードは従事事業の事務所・法人と同じにする：入力規則）----------
 Juji_Basyo_Master__c bs1 = new Juji_Basyo_Master__c(
@@ -177,6 +183,14 @@ Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = 'テスト
     Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'タイカイ', Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 10)); // 事業A の実施日 11/03（前）・11/10（同日）・12/01（後）で確認
 Database.insert(new List<Contact>{ m1, m2, m3, m4, m5 }, allowDup);
 
+// ---------- 5-2. 職員（Contact）----------
+// 会員（Contact）には職員も含まれる（13 B-29）。支部事務局の職員：AccountId＝支部事務局、登録番号なし
+// 応募の従事者（登録番号で検索）・従事対象者検索（JUJ140）の結果に出ないことの確認用
+// ※ 会員区分・レコードタイプ等、実データの職員の値がわかれば合わせる
+Contact st1 = new Contact(LastName = 'テスト 支部職員', AccountId = acc3.Id,
+    Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'シブショクイン');
+Database.insert(new List<Contact>{ st1 }, allowDup);
+
 // ---------- 6. 相談員マスタ ----------
 Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[0], SouM_Sodanin_Name__c = 'テスト 花子',
     SouM_Sodanin_Name_Furigana__c = 'テスト ハナコ', SouM_Jimusyo_Jusyo__c = '京都府京都市1-1-1', SouM_Jimusyo_Tel_No__c = '075-000-0001');
@@ -233,8 +247,8 @@ if (SLOT_VERSION) {
 }
 insert wariates;
 
-System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 2、従事場所マスタ 2、従事事業 ' + jigyo.size()
-    + '、従事事業明細 ' + meisais.size() + '、会員 5、相談員 3、応募 7、応募明細 ' + obMeisais.size() + '、割当 ' + wariates.size());
+System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 3、従事場所マスタ 2、従事事業 ' + jigyo.size()
+    + '、従事事業明細 ' + meisais.size() + '、会員 5、職員 1、相談員 3、応募 7、応募明細 ' + obMeisais.size() + '、割当 ' + wariates.size());
 
 // ==================== ヘルパー ====================
 // 'HH:mm' → Time
