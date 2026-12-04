@@ -19,7 +19,15 @@ List<String> DELETE_SODANIN_NOS = new List<String>(SODANIN_NOS);
 DELETE_SODANIN_NOS.addAll(new List<String>{ 'T900001', 'T900002', 'T900003' });
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
-List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所', 'テスト東支部' }; // 事務所・法人名（3件目は支部事務局。2026/12/03 追加）
+List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
+// 職員（事務局ユーザの Contact。登録番号なし）：借用の Account（近畿税理士会・支部区分＝0:本会・支部コード 003）に登録する
+// ※ 借用の Account は登録・削除しない。職員の Contact はユーザがある場合は削除しない（ユーザ付きの Contact は削除できないため）
+Id STAFF_ACCOUNT_ID = '001BE00000UrghOYAR'; // 近畿税理士会（dev1）
+String STAFF_LAST_NAME = 'テスト';
+String STAFF_FIRST_NAME = '近畿会事務局';
+// 削除は旧キー（テスト東支部：2026/12/03 の支部事務局。所属の職員の Contact も）も対象とする
+List<String> DELETE_ACCOUNT_NAMES = new List<String>(ACCOUNT_NAMES);
+DELETE_ACCOUNT_NAMES.add('テスト東支部');
 
 List<Juji_Jigyo__c> jigyos = [
     SELECT Id, Juji_Juji_Jigyo_No__c, Juji_Juji_Jigyo_Name__c FROM Juji_Jigyo__c
@@ -29,19 +37,34 @@ List<Juji_Jigyo_Oubo__c> oubos = [SELECT Id FROM Juji_Jigyo_Oubo__c WHERE Oubo_J
 List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE Kaii_Toroku_No__c IN :DELETE_KAIIN_NOS];
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :DELETE_SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
-List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES];
-// 職員（支部事務局の職員の Contact。登録番号なし）：テスト用 Account に紐づく、登録番号が空の Contact
-List<Contact> staffs = [SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null];
+List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :DELETE_ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
+// 職員：借用の Account の、氏名が一致し登録番号が空の Contact
+List<Contact> staffs = [
+    SELECT Id, Name FROM Contact
+    WHERE AccountId = :STAFF_ACCOUNT_ID AND LastName = :STAFF_LAST_NAME AND FirstName = :STAFF_FIRST_NAME AND Kaii_Toroku_No__c = null
+];
+// 職員のうちユーザがあるものは削除しない。旧キーの Account の、登録番号が空の Contact（旧 職員 ST1）は削除する
+Set<Id> staffWithUser = new Set<Id>();
+for (User u : [SELECT ContactId FROM User WHERE ContactId IN :staffs]) {
+    staffWithUser.add(u.ContactId);
+}
+List<Contact> deleteStaffs = new List<Contact>();
+for (Contact c : staffs) {
+    if (!staffWithUser.contains(c.Id)) {
+        deleteStaffs.add(c);
+    }
+}
+deleteStaffs.addAll([SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null]);
 
 // 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
-// ※ 職員の Contact にユーザ（Experience Cloud）を作成した場合は削除できないため、先にユーザを無効化する
+// ※ 借用の Account（STAFF_ACCOUNT_ID）は削除しない。職員の Contact はユーザがない場合のみ削除する
 delete oubos;
 delete jigyos;
 delete members;
-delete staffs;
+delete deleteStaffs;
 delete sodanins;
 delete basyos;
 delete accounts;
 
-System.debug(LoggingLevel.ERROR, '削除完了：応募 ' + oubos.size() + '、従事事業 ' + jigyos.size() + '、会員 ' + members.size() + '、職員 ' + staffs.size()
+System.debug(LoggingLevel.ERROR, '削除完了：応募 ' + oubos.size() + '、従事事業 ' + jigyos.size() + '、会員 ' + members.size() + '、職員 ' + deleteStaffs.size() + '（ユーザありで残した職員 ' + staffWithUser.size() + '）'
     + '、相談員 ' + sodanins.size() + '、従事場所マスタ ' + basyos.size() + '、事務所・法人 ' + accounts.size());

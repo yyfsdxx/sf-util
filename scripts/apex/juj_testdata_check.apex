@@ -1,7 +1,7 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 件数確認スクリプト
 // 実行：sf apex run --file scripts/apex/juj_testdata_check.apex --target-org <alias>
-// 期待値：時間帯1件版 48件（Account 3・職員 1・応募明細 6・割当 4）
+// 期待値：時間帯1件版 47件（職員 1・応募明細 6・割当 4）
 // =====================================================================
 
 // ---------- テストデータのキー（固定値）----------
@@ -13,7 +13,12 @@ List<String> KAIIN_NOS = new List<String>{ '8999901', '8999902', '8999903', '899
 List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; // 相談員番号（9 始まりの7桁の数字。2026/12/01 変更）
 List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
 List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
-List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所', 'テスト東支部' }; // 事務所・法人名（3件目は支部事務局。2026/12/03 追加）
+List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
+// 職員（事務局ユーザの Contact。登録番号なし）：借用の Account（近畿税理士会・支部区分＝0:本会・支部コード 003）に登録する
+// ※ 借用の Account は登録・削除しない。職員の Contact はユーザがある場合は削除しない（ユーザ付きの Contact は削除できないため）
+Id STAFF_ACCOUNT_ID = '001BE00000UrghOYAR'; // 近畿税理士会（dev1）
+String STAFF_LAST_NAME = 'テスト';
+String STAFF_FIRST_NAME = '近畿会事務局';
 
 List<Juji_Jigyo__c> jigyos = [
     SELECT Id, Juji_Juji_Jigyo_No__c, Juji_Juji_Jigyo_Name__c FROM Juji_Jigyo__c
@@ -23,15 +28,18 @@ List<Juji_Jigyo_Oubo__c> oubos = [SELECT Id FROM Juji_Jigyo_Oubo__c WHERE Oubo_J
 List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE Kaii_Toroku_No__c IN :KAIIN_NOS];
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
-List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES];
-// 職員（支部事務局の職員の Contact。登録番号なし）：テスト用 Account に紐づく、登録番号が空の Contact
-List<Contact> staffs = [SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null];
+List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
+// 職員：借用の Account の、氏名が一致し登録番号が空の Contact
+List<Contact> staffs = [
+    SELECT Id, Name FROM Contact
+    WHERE AccountId = :STAFF_ACCOUNT_ID AND LastName = :STAFF_LAST_NAME AND FirstName = :STAFF_FIRST_NAME AND Kaii_Toroku_No__c = null
+];
 Integer meisai = [SELECT COUNT() FROM Juji_Jigyo_Meisai__c WHERE Juji_Meisai_Juji_Jigyo__c IN :jigyos];
 Integer ouboMeisai = [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_Meisa_Juji_Jigyo__c IN :jigyos];
 Integer wariate = [SELECT COUNT() FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jigyo__c IN :jigyos];
 
-System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（3）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
-    + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（5）、相談員 ' + sodanins.size() + '（3）、応募 ' + oubos.size()
+System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（2）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
+    + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（5）、職員 ' + staffs.size() + '（1。ユーザあり ' + [SELECT COUNT() FROM User WHERE ContactId IN :staffs] + '）、相談員 ' + sodanins.size() + '（3）、応募 ' + oubos.size()
     + '（7）、応募明細 ' + ouboMeisai + '（6）、割当 ' + wariate + '（4）');
 
 // 081 の割当人数の確認用（事業A の割当の一覧）
