@@ -17,8 +17,14 @@ List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; 
 // 削除は旧キー（T900001〜T900003。2026/12/01 より前のテストデータ）も対象とする
 List<String> DELETE_SODANIN_NOS = new List<String>(SODANIN_NOS);
 DELETE_SODANIN_NOS.addAll(new List<String>{ 'T900001', 'T900002', 'T900003' });
-List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
-List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
+List<String> BASYO_NOS = new List<String>{ '9990000001', '9990000002' }; // 従事場所No.（10桁の数字。2026/12/04 変更）
+// 削除は旧キー（T000000001・T000000002。2026/12/04 より前のテストデータ）も対象とする
+List<String> DELETE_BASYO_NOS = new List<String>(BASYO_NOS);
+DELETE_BASYO_NOS.addAll(new List<String>{ 'T000000001', 'T000000002' });
+List<String> SIBU_CODES = new List<String>{ '991', '992' }; // 事務所・法人の支部コード（3桁の数字。2026/12/04 変更）
+// 削除は旧キー（T01・T02。2026/12/04 より前のテストデータ）も対象とする
+List<String> DELETE_SIBU_CODES = new List<String>(SIBU_CODES);
+DELETE_SIBU_CODES.addAll(new List<String>{ 'T01', 'T02' });
 List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
 // 職員（事務局ユーザの Contact。登録番号なし）：借用の Account（近畿税理士会・支部区分＝0:本会・支部コード 003）に登録する
 // ※ 借用の Account は登録・削除しない。職員の Contact はユーザがある場合は削除しない（ユーザ付きの Contact は削除できないため）
@@ -36,8 +42,8 @@ List<Juji_Jigyo__c> jigyos = [
 List<Juji_Jigyo_Oubo__c> oubos = [SELECT Id FROM Juji_Jigyo_Oubo__c WHERE Oubo_Juji_Jigyo__c IN :jigyos];
 List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE Kaii_Toroku_No__c IN :DELETE_KAIIN_NOS];
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :DELETE_SODANIN_NOS];
-List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
-List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :DELETE_ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
+List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :DELETE_BASYO_NOS];
+List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :DELETE_ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :DELETE_SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
 // 職員：借用の Account の、氏名が一致し登録番号が空の Contact
 List<Contact> staffs = [
     SELECT Id, Name FROM Contact

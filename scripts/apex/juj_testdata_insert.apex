@@ -16,8 +16,8 @@ String NENDO = '2026';
 List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '9990004', '9990005', '9990006', '9990007', '9990008' }; // 事業 A〜H
 List<String> KAIIN_NOS = new List<String>{ '8999901', '8999902', '8999903', '8999904', '8999905' }; // 会員の登録番号（7桁の数字。9 始まりは相談員のため 8 始まり。2026/12/02 変更）
 List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; // 相談員番号（9 始まりの7桁の数字。2026/12/01 変更）
-List<String> BASYO_NOS = new List<String>{ 'T000000001', 'T000000002' }; // 従事場所No.
-List<String> SIBU_CODES = new List<String>{ 'T01', 'T02' }; // 事務所・法人の支部コード
+List<String> BASYO_NOS = new List<String>{ '9990000001', '9990000002' }; // 従事場所No.（10桁の数字。2026/12/04 変更）
+List<String> SIBU_CODES = new List<String>{ '991', '992' }; // 事務所・法人の支部コード（3桁の数字。2026/12/04 変更）
 List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
 // 職員（事務局ユーザの Contact。登録番号なし）：借用の Account（近畿税理士会・支部区分＝0:本会・支部コード 003）に登録する
 // ※ 借用の Account は登録・削除しない。職員の Contact はユーザがある場合は削除しない（ユーザ付きの Contact は削除できないため）
