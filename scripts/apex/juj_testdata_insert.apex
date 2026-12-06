@@ -58,32 +58,19 @@ Account acc2 = new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_COD
 insert new List<Account>{ acc1, acc2 };
 
 // ---------- 1-2. 取引先リレーション（AccountRelationship）----------
-// 外部ユーザ（事務局の職員：ST1）が会員を参照できるのは、取引先リレーションのデータ共有ルール（ARImplicit）による（2026/12/07 判明）。
-// テスト用 Account（ACC1・ACC2）を借用の Account（近畿税理士会）と関連付ける。種別・向きは近畿税理士会の既存の取引先リレーションに合わせる
-List<AccountRelationship> refRelations = [
-    SELECT AccountFromId, AccountToId, Type FROM AccountRelationship
-    WHERE AccountToId = :STAFF_ACCOUNT_ID AND AccountFromId != :STAFF_ACCOUNT_ID LIMIT 1
-];
-Boolean isStaffTo = !refRelations.isEmpty(); // true：テスト用 Account → 近畿税理士会（近畿税理士会が共有を受ける側）
-if (refRelations.isEmpty()) {
-    refRelations = [
-        SELECT AccountFromId, AccountToId, Type FROM AccountRelationship
-        WHERE AccountFromId = :STAFF_ACCOUNT_ID AND AccountToId != :STAFF_ACCOUNT_ID LIMIT 1
-    ];
-}
-if (refRelations.isEmpty()) {
-    throw new IllegalArgumentException('借用の Account（' + STAFF_ACCOUNT_ID + '）の取引先リレーションがないため、種別・向きを決められません。');
-}
+// 外部ユーザ（事務局の職員：ST1）が会員を参照できるのは、取引先リレーションのデータ共有ルールによる（2026/12/07 判明）。
+// 共有ルール COM_TaxAccountantDataSharing（税理士データ共有CC）：Type＝管理元、Contact.AccountId＝AccountTo の会員を AccountFrom のユーザに共有（編集）。
+// dev1 の既存データ（近畿税理士会 → 事業所、管理元）に合わせ、From＝借用の Account（近畿税理士会）、To＝テスト用 Account とする
 List<AccountRelationship> relations = new List<AccountRelationship>();
 for (Account a : new List<Account>{ acc1, acc2 }) {
     relations.add(new AccountRelationship(
-        AccountFromId = isStaffTo ? a.Id : STAFF_ACCOUNT_ID,
-        AccountToId = isStaffTo ? STAFF_ACCOUNT_ID : a.Id,
-        Type = refRelations[0].Type
+        Name = '近畿税理士会→' + a.Name, // 必須
+        AccountFromId = STAFF_ACCOUNT_ID,
+        AccountToId = a.Id,
+        Type = '管理元'
     ));
 }
 insert relations;
-System.debug(LoggingLevel.ERROR, '取引先リレーション：種別＝' + refRelations[0].Type + '、向き＝' + (isStaffTo ? 'テスト用 Account → 近畿税理士会' : '近畿税理士会 → テスト用 Account'));
 
 // ---------- 2. 従事場所マスタ（支部コードは従事事業の事務所・法人と同じにする：入力規則）----------
 Juji_Basyo_Master__c bs1 = new Juji_Basyo_Master__c(
