@@ -1,7 +1,7 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 件数確認スクリプト
 // 実行：sf apex run --file scripts/apex/juj_testdata_check.apex --target-org <alias>
-// 期待値：時間帯1件版 47件（職員 1・応募明細 6・割当 4）
+// 期待値：時間帯1件版 49件（取引先リレーション 2・職員 1・応募明細 6・割当 4）
 // =====================================================================
 
 // ---------- テストデータのキー（固定値）----------
@@ -29,6 +29,7 @@ List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE K
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
 List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
+List<AccountRelationship> accRelations = [SELECT Id FROM AccountRelationship WHERE AccountFromId IN :accounts OR AccountToId IN :accounts];
 // 職員：借用の Account の、氏名が一致し登録番号が空の Contact
 List<Contact> staffs = [
     SELECT Id, Name FROM Contact
@@ -38,7 +39,7 @@ Integer meisai = [SELECT COUNT() FROM Juji_Jigyo_Meisai__c WHERE Juji_Meisai_Juj
 Integer ouboMeisai = [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_Meisa_Juji_Jigyo__c IN :jigyos];
 Integer wariate = [SELECT COUNT() FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jigyo__c IN :jigyos];
 
-System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（2）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
+System.debug(LoggingLevel.ERROR, '件数：Account ' + accounts.size() + '（2）、取引先リレーション ' + accRelations.size() + '（2）、従事場所マスタ ' + basyos.size() + '（2）、従事事業 ' + jigyos.size()
     + '（8）、従事事業明細 ' + meisai + '（9）、会員 ' + members.size() + '（5）、職員 ' + staffs.size() + '（1。ユーザあり ' + [SELECT COUNT() FROM User WHERE ContactId IN :staffs] + '）、相談員 ' + sodanins.size() + '（3）、応募 ' + oubos.size()
     + '（7）、応募明細 ' + ouboMeisai + '（6）、割当 ' + wariate + '（4）');
 

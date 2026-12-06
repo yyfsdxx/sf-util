@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 初期化スクリプト（削除して再登録）
-// 内容：`20 単体テスト データ（作業用）` の 47件（時間帯1件版）
+// 内容：`20 単体テスト データ（作業用）` の 49件（時間帯1件版）
 // 実行：sf apex run --file scripts/apex/juj_testdata_reset.apex --target-org <alias>
 // ※ テストで変更・削除したデータを、本スクリプトの最新の状態に戻す（キーが一致するデータを削除してから登録する。何度実行しても同じ状態になる）
 // ※ 登録内容は juj_testdata_insert.apex と同じ。登録内容を変更する場合は両方を修正すること
@@ -68,6 +68,8 @@ for (Contact c : staffs) {
     }
 }
 deleteStaffs.addAll([SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null]);
+// 取引先リレーション（テスト用 Account と借用の Account の関連付け）
+List<AccountRelationship> accRelations = [SELECT Id FROM AccountRelationship WHERE AccountFromId IN :accounts OR AccountToId IN :accounts];
 // 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
 // ※ 借用の Account（STAFF_ACCOUNT_ID）は削除しない。職員の Contact はユーザがない場合のみ削除する
 delete oubos;
@@ -76,12 +78,41 @@ delete members;
 delete deleteStaffs;
 delete sodanins;
 delete basyos;
+delete accRelations;
 delete accounts;
 
 // ---------- 1. Account（事務所・法人）----------
 Account acc1 = new Account(Name = ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部');
 Account acc2 = new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部');
 insert new List<Account>{ acc1, acc2 };
+
+// ---------- 1-2. 取引先リレーション（AccountRelationship）----------
+// 外部ユーザ（事務局の職員：ST1）が会員を参照できるのは、取引先リレーションのデータ共有ルール（ARImplicit）による（2026/12/07 判明）。
+// テスト用 Account（ACC1・ACC2）を借用の Account（近畿税理士会）と関連付ける。種別・向きは近畿税理士会の既存の取引先リレーションに合わせる
+List<AccountRelationship> refRelations = [
+    SELECT AccountFromId, AccountToId, Type FROM AccountRelationship
+    WHERE AccountToId = :STAFF_ACCOUNT_ID AND AccountFromId != :STAFF_ACCOUNT_ID LIMIT 1
+];
+Boolean isStaffTo = !refRelations.isEmpty(); // true：テスト用 Account → 近畿税理士会（近畿税理士会が共有を受ける側）
+if (refRelations.isEmpty()) {
+    refRelations = [
+        SELECT AccountFromId, AccountToId, Type FROM AccountRelationship
+        WHERE AccountFromId = :STAFF_ACCOUNT_ID AND AccountToId != :STAFF_ACCOUNT_ID LIMIT 1
+    ];
+}
+if (refRelations.isEmpty()) {
+    throw new IllegalArgumentException('借用の Account（' + STAFF_ACCOUNT_ID + '）の取引先リレーションがないため、種別・向きを決められません。');
+}
+List<AccountRelationship> relations = new List<AccountRelationship>();
+for (Account a : new List<Account>{ acc1, acc2 }) {
+    relations.add(new AccountRelationship(
+        AccountFromId = isStaffTo ? a.Id : STAFF_ACCOUNT_ID,
+        AccountToId = isStaffTo ? STAFF_ACCOUNT_ID : a.Id,
+        Type = refRelations[0].Type
+    ));
+}
+insert relations;
+System.debug(LoggingLevel.ERROR, '取引先リレーション：種別＝' + refRelations[0].Type + '、向き＝' + (isStaffTo ? 'テスト用 Account → 近畿税理士会' : '近畿税理士会 → テスト用 Account'));
 
 // ---------- 2. 従事場所マスタ（支部コードは従事事業の事務所・法人と同じにする：入力規則）----------
 Juji_Basyo_Master__c bs1 = new Juji_Basyo_Master__c(
@@ -289,7 +320,7 @@ if (SLOT_VERSION) {
 }
 insert wariates;
 
-System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 2、従事場所マスタ 2、従事事業 ' + jigyo.size()
+System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 2、取引先リレーション 2、従事場所マスタ 2、従事事業 ' + jigyo.size()
     + '、従事事業明細 ' + meisais.size() + '、会員 5、職員 1、相談員 3、応募 7、応募明細 ' + obMeisais.size() + '、割当 ' + wariates.size());
 
 // ==================== ヘルパー ====================

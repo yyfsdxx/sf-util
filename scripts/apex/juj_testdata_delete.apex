@@ -61,6 +61,8 @@ for (Contact c : staffs) {
     }
 }
 deleteStaffs.addAll([SELECT Id, Name FROM Contact WHERE AccountId IN :accounts AND Kaii_Toroku_No__c = null]);
+// 取引先リレーション（テスト用 Account と借用の Account の関連付け）
+List<AccountRelationship> accRelations = [SELECT Id FROM AccountRelationship WHERE AccountFromId IN :accounts OR AccountToId IN :accounts];
 
 // 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
 // ※ 借用の Account（STAFF_ACCOUNT_ID）は削除しない。職員の Contact はユーザがない場合のみ削除する
@@ -70,7 +72,8 @@ delete members;
 delete deleteStaffs;
 delete sodanins;
 delete basyos;
+delete accRelations;
 delete accounts;
 
 System.debug(LoggingLevel.ERROR, '削除完了：応募 ' + oubos.size() + '、従事事業 ' + jigyos.size() + '、会員 ' + members.size() + '、職員 ' + deleteStaffs.size() + '（ユーザありで残した職員 ' + staffWithUser.size() + '）'
-    + '、相談員 ' + sodanins.size() + '、従事場所マスタ ' + basyos.size() + '、事務所・法人 ' + accounts.size());
+    + '、相談員 ' + sodanins.size() + '、従事場所マスタ ' + basyos.size() + '、事務所・法人 ' + accounts.size() + '、取引先リレーション ' + accRelations.size());
