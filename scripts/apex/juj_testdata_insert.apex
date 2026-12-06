@@ -60,7 +60,11 @@ insert new List<Account>{ acc1, acc2 };
 // ---------- 1-2. 取引先リレーション（AccountRelationship）----------
 // 外部ユーザ（事務局の職員：ST1）が会員を参照できるのは、取引先リレーションのデータ共有ルールによる（2026/12/07 判明）。
 // 共有ルール COM_TaxAccountantDataSharing（税理士データ共有CC）：Type＝管理元、Contact.AccountId＝AccountTo の会員を AccountFrom のユーザに共有（編集）。
-// dev1 の既存データ（近畿税理士会 → 事業所、管理元）に合わせ、From＝借用の Account（近畿税理士会）、To＝テスト用 Account とする
+// dev1 の既存データ（近畿税理士会 → 事業所、管理元）に合わせ、From＝借用の Account（近畿税理士会）、To＝テスト用 Account とする。
+// 宛先（AccountTo）はカスタマー事務所・法人（IsCustomerPortal＝true）である必要がある。IsCustomerPortal は登録時に設定できないため、登録後に更新する
+acc1.IsCustomerPortal = true;
+acc2.IsCustomerPortal = true;
+update new List<Account>{ acc1, acc2 };
 List<AccountRelationship> relations = new List<AccountRelationship>();
 for (Account a : new List<Account>{ acc1, acc2 }) {
     relations.add(new AccountRelationship(

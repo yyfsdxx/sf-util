@@ -73,6 +73,11 @@ delete deleteStaffs;
 delete sodanins;
 delete basyos;
 delete accRelations;
+// カスタマー事務所・法人を解除してから削除する
+for (Account a : accounts) {
+    a.IsCustomerPortal = false;
+}
+update accounts;
 delete accounts;
 
 System.debug(LoggingLevel.ERROR, '削除完了：応募 ' + oubos.size() + '、従事事業 ' + jigyos.size() + '、会員 ' + members.size() + '、職員 ' + deleteStaffs.size() + '（ユーザありで残した職員 ' + staffWithUser.size() + '）'
