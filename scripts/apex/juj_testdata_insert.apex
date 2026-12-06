@@ -95,7 +95,16 @@ for (List<String> d : jigyoDefs) {
         Juji_Internet_Bosyu_Kubun__c = '1', // 募集する
         Juji_Internet_Bosyu_Kikan_From__c = Date.newInstance(2026, 10, 1),
         Juji_Internet_Bosyu_Kikan_To__c = Date.newInstance(2026, 12, 31),
-        Juji_Internet_Bosyu_Taisyo__c = '0' // 限定無し
+        Juji_Internet_Bosyu_Taisyo__c = '0', // 限定無し
+        // 入力フラグ：基本情報登録・CSV 登録では必ず値が入るため、既定値を設定する（必須入力＝0:省略可、任意入力＝1:許可。2026/12/06）
+        Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = '0',
+        Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '0',
+        Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = '0',
+        Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '0',
+        Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '1',
+        Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '1',
+        Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '1',
+        Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '1'
     );
     if (d[3] != '0') { // 謝金無 以外
         j.Juji_Syakingaku__c = 10000;
@@ -105,7 +114,7 @@ for (List<String> d : jigyoDefs) {
     }
     jigyo.put(d[0], j);
 }
-// 入力フラグ（事業C・D・E）
+// 入力フラグ（既定値以外：事業C・D・E）
 jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = '1'; // 必須
 jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = '1'; // 必須
 jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '1'; // 必須
@@ -113,7 +122,6 @@ jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '0'; // 禁止
 jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '0'; // 禁止
 jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '0'; // 禁止
 jigyo.get('D').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '1'; // 必須
-jigyo.get('E').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '0'; // 省略可
 jigyo.get('E').Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '0'; // 禁止
 // スキルの対象税目（8科目）：事業C は 所得税・法人税・消費税 のみ、事業E（スキル入力不可）はなし、その他は8科目すべて
 List<String> SKILL_TARGET_FIELDS = new List<String>{
