@@ -204,6 +204,7 @@ for (List<String> d : jigyoDefs) {
 jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = '1'; // 必須
 jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = '1'; // 必須
 jigyo.get('C').Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '1'; // 必須
+jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '0'; // 禁止（必須入力＝必須 と 任意入力＝許可 の組み合わせは事業の入力規則でエラー。2026/12/07）
 jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '0'; // 禁止
 jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '0'; // 禁止
 jigyo.get('C').Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '0'; // 禁止
