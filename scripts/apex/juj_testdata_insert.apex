@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業応募（JUJ080／081／082）単体テスト用データ 登録スクリプト
-// 内容：`20 単体テスト データ（作業用）` の 49件（時間帯1件版）
+// 内容：`20 単体テスト データ（作業用）` の 49件（時間帯1件版。事務所・法人 2 は常駐）＋取引先リレーション 2
 // 実行：sf apex run --file scripts/apex/juj_testdata_insert.apex --target-org <alias>
 // ※ 登録のみ行う。キーが一致するデータが既にある場合はエラーで中断する（作り直す場合は juj_testdata_reset.apex）
 // ※ エラーの場合はすべて取り消される（エラーメッセージに対象の項目・入力規則が表示される）
@@ -17,13 +17,23 @@ List<String> JIGYO_NOS = new List<String>{ '9990001', '9990002', '9990003', '999
 List<String> KAIIN_NOS = new List<String>{ '8999901', '8999902', '8999903', '8999904', '8999905' }; // 会員の登録番号（7桁の数字。9 始まりは相談員のため 8 始まり。2026/12/02 変更）
 List<String> SODANIN_NOS = new List<String>{ '9999901', '9999902', '9999903' }; // 相談員番号（9 始まりの7桁の数字。2026/12/01 変更）
 List<String> BASYO_NOS = new List<String>{ '9990000001', '9990000002' }; // 従事場所No.（10桁の数字。2026/12/04 変更）
-List<String> SIBU_CODES = new List<String>{ '991', '992' }; // 事務所・法人の支部コード（3桁の数字。2026/12/04 変更）
-List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名
+List<String> SIBU_CODES = new List<String>{ '991', '992' }; // 事務所・法人の支部コード（ACC1・ACC2。3桁の数字）
+List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名（ACC1・ACC2。常駐）
+// 支部（事務局）の Account（2026/12/07）：従事事業の事務所・法人（支部コード・支部名の取得元）と会員の支部（参照）に設定する。
+// 従事事業の事務所・法人は支部（支部区分＝本会・支部連・支部）の Account（CSV 登録 32-1 No.21 と同じ）。毎回 削除・作成する
+List<String> SIBU_ACCOUNT_NAMES = new List<String>{ 'テスト東支部', 'テスト西支部' }; // 支部コード 991・992、支部区分＝2:支部
 // 職員（事務局ユーザの Contact。登録番号なし）：借用の Account（近畿税理士会・支部区分＝0:本会・支部コード 003）に登録する
 // ※ 借用の Account は登録・削除しない。職員の Contact はユーザがある場合は削除しない（ユーザ付きの Contact は削除できないため）
 Id STAFF_ACCOUNT_ID = '001BE00000UrghOYAR'; // 近畿税理士会（dev1）
 String STAFF_LAST_NAME = 'テスト';
 String STAFF_FIRST_NAME = '近畿会事務局';
+// テスト用 Account（ACC1・ACC2）は常駐（2026/12/07）：配下の Contact に外部ユーザ（CC ユーザ）を紐づけてカスタマー事務所・法人にし、
+// 近畿税理士会 → ACC の取引先リレーション（管理元）を作成する（事務局の職員 ST1 はこの共有で会員を参照する）。
+// スクリプトは ACC を削除せず、ない場合のみ作成する（配下の Contact も会員 M1〜M5 以外は操作しない）。
+// 取引先リレーションはカスタマーの ACC にのみ作成する（Name＝RELATION_PREFIX＋Account 名）
+String RELATION_PREFIX = 'テスト用：近畿税理士会→';
+// 旧キー：借用の事務所・法人（マイページ_テスト用）との取引先リレーション（2026/12/07 の一時版。削除のみ）
+String OLD_RELATION_NAME = 'テスト用：近畿税理士会→借用事務所';
 
 // ---------- 既存データの確認（キーが一致するデータがある場合は登録しない）----------
 List<Juji_Jigyo__c> jigyos = [
@@ -35,6 +45,7 @@ List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE K
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS];
 List<Account> accounts = [SELECT Id, Name FROM Account WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
+List<Account> sibuAccounts = [SELECT Id, Name FROM Account WHERE Name IN :SIBU_ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID];
 // 職員：借用の Account の、氏名が一致し登録番号が空の Contact
 List<Contact> staffs = [
     SELECT Id, Name FROM Contact
@@ -45,36 +56,65 @@ for (Juji_Jigyo__c r : jigyos) existing.add('従事事業 ' + r.Juji_Juji_Jigyo_
 for (Contact r : members) existing.add('会員 ' + r.Kaii_Toroku_No__c + '（' + r.Name + '）');
 for (Soudanin_Master__c r : sodanins) existing.add('相談員 ' + r.SouM_Sodanin_No__c + '（' + r.SouM_Sodanin_Name__c + '）');
 for (Juji_Basyo_Master__c r : basyos) existing.add('従事場所 ' + r.JujM_Juji_Basyo_No__c + '（' + r.JujM_Juji_Basyo_Name__c + '）');
-for (Account r : accounts) existing.add('事務所・法人 ' + r.Name);
+for (Account r : sibuAccounts) existing.add('支部 ' + r.Name);
 if (!existing.isEmpty()) {
     throw new IllegalArgumentException('キーが一致するデータが既にあります：' + String.join(existing, '、')
         + '。テストデータの場合は juj_testdata_reset.apex（作り直し）または juj_testdata_delete.apex（削除）を、'
         + '他のデータと重複している場合は各スクリプトのキーを変更してください。');
 }
 
-// ---------- 1. Account（事務所・法人）----------
-Account acc1 = new Account(Name = ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部');
-Account acc2 = new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部');
-insert new List<Account>{ acc1, acc2 };
-
-// ---------- 1-2. 取引先リレーション（AccountRelationship）----------
-// 外部ユーザ（事務局の職員：ST1）が会員を参照できるのは、取引先リレーションのデータ共有ルールによる（2026/12/07 判明）。
-// 共有ルール COM_TaxAccountantDataSharing（税理士データ共有CC）：Type＝管理元、Contact.AccountId＝AccountTo の会員を AccountFrom のユーザに共有（編集）。
-// dev1 の既存データ（近畿税理士会 → 事業所、管理元）に合わせ、From＝借用の Account（近畿税理士会）、To＝テスト用 Account とする。
-// 宛先（AccountTo）はカスタマー事務所・法人（IsCustomerPortal＝true）である必要がある。IsCustomerPortal は登録時に設定できないため、登録後に更新する
-acc1.IsCustomerPortal = true;
-acc2.IsCustomerPortal = true;
-update new List<Account>{ acc1, acc2 };
-List<AccountRelationship> relations = new List<AccountRelationship>();
-for (Account a : new List<Account>{ acc1, acc2 }) {
-    relations.add(new AccountRelationship(
-        Name = '近畿税理士会→' + a.Name, // 必須
-        AccountFromId = STAFF_ACCOUNT_ID,
-        AccountToId = a.Id,
-        Type = '管理元'
-    ));
+// ---------- 1. Account（事務所・法人。常駐）----------
+// 既にある場合はそのまま使う（配下に CC ユーザがあると削除できない）。ない場合のみ作成する
+Map<String, Account> accByName = new Map<String, Account>();
+for (Account a : [
+    SELECT Id, Name, IsCustomerPortal FROM Account
+    WHERE Name IN :ACCOUNT_NAMES AND Jims_Sibu_Code__c IN :SIBU_CODES AND Id != :STAFF_ACCOUNT_ID
+]) {
+    accByName.put(a.Name, a);
 }
-insert relations;
+List<Account> newAccounts = new List<Account>();
+if (!accByName.containsKey(ACCOUNT_NAMES[0])) {
+    newAccounts.add(new Account(Name = ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部'));
+}
+if (!accByName.containsKey(ACCOUNT_NAMES[1])) {
+    newAccounts.add(new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部'));
+}
+insert newAccounts;
+for (Account a : newAccounts) {
+    accByName.put(a.Name, a); // 新規作成はカスタマーでない（IsCustomerPortal＝false）
+}
+Account acc1 = accByName.get(ACCOUNT_NAMES[0]);
+Account acc2 = accByName.get(ACCOUNT_NAMES[1]);
+
+// ---------- 1-3. 支部（事務局）の Account（毎回作成）----------
+Account sb1 = new Account(Name = SIBU_ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部', Jims_sibu_kubun__c = '2:支部');
+Account sb2 = new Account(Name = SIBU_ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部', Jims_sibu_kubun__c = '2:支部');
+insert new List<Account>{ sb1, sb2 };
+
+// ---------- 1-2. 取引先リレーション（近畿税理士会 → ACC1・ACC2、管理元）----------
+// 共有ルール COM_TaxAccountantDataSharing（税理士データ共有CC）：Type＝管理元、Contact.AccountId＝AccountTo の会員を AccountFrom のユーザに共有。
+// 宛先（AccountTo）はカスタマー事務所・法人（配下に外部ユーザがある Account）に限られる。カスタマーでない ACC には作成せず、ログに出力する
+Set<Id> relatedAccIds = new Set<Id>();
+for (AccountRelationship r : [
+    SELECT AccountToId FROM AccountRelationship
+    WHERE AccountFromId = :STAFF_ACCOUNT_ID AND AccountToId IN :accByName.values() AND Type = '管理元'
+]) {
+    relatedAccIds.add(r.AccountToId);
+}
+List<AccountRelationship> newRelations = new List<AccountRelationship>();
+List<String> relationLogs = new List<String>();
+for (Account a : new List<Account>{ acc1, acc2 }) {
+    if (relatedAccIds.contains(a.Id)) {
+        relationLogs.add(a.Name + '：既存のものを使用');
+    } else if (a.IsCustomerPortal == true) {
+        newRelations.add(new AccountRelationship(Name = RELATION_PREFIX + a.Name, AccountFromId = STAFF_ACCOUNT_ID, AccountToId = a.Id, Type = '管理元'));
+        relationLogs.add(a.Name + '：作成した');
+    } else {
+        relationLogs.add(a.Name + '：作成できない（カスタマー事務所・法人でない。配下の Contact に外部ユーザを紐づけてから再実行する）');
+    }
+}
+insert newRelations;
+System.debug(LoggingLevel.ERROR, '取引先リレーション（近畿税理士会 →）' + String.join(relationLogs, '、'));
 
 // ---------- 2. 従事場所マスタ（支部コードは従事事業の事務所・法人と同じにする：入力規則）----------
 Juji_Basyo_Master__c bs1 = new Juji_Basyo_Master__c(
@@ -102,12 +142,12 @@ List<List<String>> jigyoDefs = new List<List<String>>{
     new List<String>{ 'H', JIGYO_NOS[7], 'テスト事業H（全削除用）', '3' }
 };
 for (List<String> d : jigyoDefs) {
-    Boolean isF = d[0] == 'F';
+    Boolean isF = d[0] == 'F'; // 事業F（他支部）：ACC2・BS2、それ以外：ACC1・BS1
     Juji_Jigyo__c j = new Juji_Jigyo__c(
         Juji_Juji_Jigyo_No__c = d[1],
         Juji_Jisi_Nendo__c = NENDO,
         Juji_Juji_Jigyo_Name__c = d[2],
-        Juji_Jimusyo_Hojin__c = isF ? acc2.Id : acc1.Id,
+        Juji_Jimusyo_Hojin__c = isF ? sb2.Id : sb1.Id, // 支部の Account
         Juji_Juji_Basyo_Master__c = isF ? bs2.Id : bs1.Id,
         Juji_Syakin_Siharai_Hoho__c = d[3],
         Juji_Kotuhi_Siharai_Hoho__c = '0', // 交通費無
@@ -191,23 +231,23 @@ for (List<String> d : meisaiDefs) {
 insert meisais;
 
 // ---------- 5. 会員（Contact）※ レコードタイプがある場合は会員用を設定すること ----------
-Contact m1 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[0], LastName = 'テスト 一郎', AccountId = acc1.Id, Kaii_Sibu__c = acc1.Id,
+Contact m1 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[0], LastName = 'テスト 一郎', AccountId = acc1.Id, Kaii_Sibu__c = sb1.Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'イチロウ',
     Kaii_Jimusyo_Syozaiti__c = '東京都千代田区1-1-1', Kaii_Jimusyo_Tel_No__c = '03-0000-0001', Kaii_Jimusyo_Fax_No__c = '03-0000-1001');
-Contact m2 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[1], LastName = 'テスト 二郎', AccountId = acc2.Id, Kaii_Sibu__c = acc2.Id,
+Contact m2 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[1], LastName = 'テスト 二郎', AccountId = acc2.Id, Kaii_Sibu__c = sb2.Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'ジロウ',
     Kaii_Jimusyo_Syozaiti__c = '東京都港区2-2-2', Kaii_Jimusyo_Tel_No__c = '03-0000-0002', Kaii_Jimusyo_Fax_No__c = '03-0000-1002');
-Contact m3 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[2], LastName = 'テスト 三郎', AccountId = acc1.Id, Kaii_Sibu__c = acc1.Id,
+Contact m3 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[2], LastName = 'テスト 三郎', AccountId = acc1.Id, Kaii_Sibu__c = sb1.Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'サブロウ',
     Kaii_Jimusyo_Syozaiti__c = '東京都新宿区3-3-3', Kaii_Jimusyo_Tel_No__c = '03-0000-0003', Kaii_Jimusyo_Fax_No__c = '03-0000-1003');
 // 氏名33文字以上（応募.氏名の32文字切捨て確認用）
-Contact m4 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[3], LastName = 'テスト長氏名'.repeat(6), AccountId = acc1.Id, Kaii_Sibu__c = acc1.Id,
+Contact m4 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[3], LastName = 'テスト長氏名'.repeat(6), AccountId = acc1.Id, Kaii_Sibu__c = sb1.Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'シロウ');
 Database.DMLOptions allowDup = new Database.DMLOptions();
 allowDup.DuplicateRuleHeader.allowSave = true; // 重複ルールの警告を無視して登録する
 allowDup.OptAllOrNone = true;
 // 退会者（退会年月日 2026/11/05。080 退会チェック確認用：事業A の 11/03 は可、11/10 はエラー）
-Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = 'テスト 退会', AccountId = acc1.Id, Kaii_Sibu__c = acc1.Id,
+Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = 'テスト 退会', AccountId = acc1.Id, Kaii_Sibu__c = sb1.Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'テスト', Kaii_Kaiin_Name_Furigana_Mei__c = 'タイカイ', Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 10)); // 事業A の実施日 11/03（前）・11/10（同日）・12/01（後）で確認
 Database.insert(new List<Contact>{ m1, m2, m3, m4, m5 }, allowDup);
 
@@ -279,7 +319,7 @@ if (SLOT_VERSION) {
 }
 insert wariates;
 
-System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 2、取引先リレーション 2、従事場所マスタ 2、従事事業 ' + jigyo.size()
+System.debug(LoggingLevel.ERROR, '登録完了（' + (SLOT_VERSION ? '時間帯1件版' : 'JSON 版') + '）：Account 2（常駐）、支部 2、従事場所マスタ 2、従事事業 ' + jigyo.size()
     + '、従事事業明細 ' + meisais.size() + '、会員 5、職員 1、相談員 3、応募 7、応募明細 ' + obMeisais.size() + '、割当 ' + wariates.size());
 
 // ==================== ヘルパー ====================
