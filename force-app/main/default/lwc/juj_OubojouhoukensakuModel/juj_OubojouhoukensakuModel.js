@@ -294,7 +294,8 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         const code = event.target.value;
         const nameType = NAME_TYPES[field.replace(/(From|To)$/, '')];
         try {
-            const name = code ? await getName({ nameType, code }) : null;
+            // 支部名は従事事業の税理士会の支部から取得するため、従事事業キーも渡す
+            const name = code ? await getName({ nameType, code, ...this.key }) : null;
             this.names = { ...this.names, [field]: name || '' };
         } catch (error) {
             this.showError(error);

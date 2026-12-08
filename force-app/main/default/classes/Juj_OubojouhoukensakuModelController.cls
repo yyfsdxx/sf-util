@@ -15,6 +15,9 @@ public with sharing class Juj_OubojouhoukensakuModelController {
 
     private static final String DATETIME_FORMAT = 'yyyy/MM/dd HH:mm:ss';
 
+    // 支部の Account の支部区分（本会・支部連・支部。事務所・法人は空白）
+    private static final List<String> SIBU_KUBUNS = new List<String>{ '0:本会', '1:支部連', '2:支部' };
+
     // 相関（区間）チェックのメッセージ（{メッセージID, 文言}。{0} は項目名）【要確認 QA-20】ID は暫定
     @TestVisible
     private static final List<String> E_RANGE = new List<String>{
@@ -60,10 +63,11 @@ public with sharing class Juj_OubojouhoukensakuModelController {
 
     /**
      * 検索条件の名称の取得（画面アクション No.39）
+     * 支部コードの支部名は、画面の従事事業の税理士会の支部から取得する（支部コードは税理士会ごとに一意。2026/12/08）
      * 戻り値：名称（未入力・取得できない場合は null。エラーとしない）
      */
     @AuraEnabled
-    public static String getName(String nameType, String code) {
+    public static String getName(String nameType, String code, String jujiJigyoNo, String jujiBasyoNo, String jisiNendo) {
         if (String.isBlank(code)) {
             return null;
         }
@@ -74,10 +78,16 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             return recs.isEmpty() ? null : recs[0].Name;
         }
         if (nameType == NAME_SHIBU) {
-            // 同じ支部コードの事務所・法人は支部名も同じため、先頭1件とする
+            // 従事事業の税理士会に所属する支部（支部区分あり）のうち、支部コードが一致するもの（税理士会自身を含む）
+            Id kaiId = kaiIdOf(selectJigyo(jujiJigyoNo, jujiBasyoNo, jisiNendo));
+            if (kaiId == null) {
+                return null;
+            }
             List<Account> recs = [
                 SELECT Jims_Sibu_Name__c FROM Account
                 WHERE Jims_Sibu_Code__c = :code
+                AND Jims_sibu_kubun__c IN :SIBU_KUBUNS
+                AND (Jims_Shozoku_Zerisikai__c = :kaiId OR Id = :kaiId)
                 WITH USER_MODE
                 LIMIT 1
             ];
@@ -111,7 +121,7 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             }
 
             List<Map<String, Object>> rows = new List<Map<String, Object>>();
-            for (Juji_Jigyo_Oubo__c app : selectApplications(jigyo.Id, cond)) {
+            for (Juji_Jigyo_Oubo__c app : selectApplications(jigyo, cond)) {
                 rows.add(toMap(toRow(app)));
             }
             return rows;
@@ -150,7 +160,8 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             return null;
         }
         List<Juji_Jigyo__c> recs = [
-            SELECT Id, Juji_Juji_Jigyo_Name__c, Juji_Jimusyo_Hojin__r.Jims_Sibu_Code__c, Juji_Jimusyo_Hojin__r.Jims_Sibu_Name__c
+            SELECT Id, Juji_Juji_Jigyo_Name__c, Juji_Jimusyo_Hojin__c, Juji_Jimusyo_Hojin__r.Jims_Sibu_Code__c,
+                Juji_Jimusyo_Hojin__r.Jims_Sibu_Name__c, Juji_Jimusyo_Hojin__r.Jims_Shozoku_Zerisikai__c
             FROM Juji_Jigyo__c
             WHERE Juji_Juji_Jigyo_No__c = :jigyoNo
             AND Juji_Juji_Basyo_Master__r.JujM_Juji_Basyo_No__c = :basyoNo
@@ -161,8 +172,18 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         return recs.isEmpty() ? null : recs[0];
     }
 
+    // 従事事業の税理士会：事務所・法人（支部）の所属税理士会。所属税理士会がない場合（本会の事業）は事務所・法人自身
+    private static Id kaiIdOf(Juji_Jigyo__c jigyo) {
+        if (jigyo == null || jigyo.Juji_Jimusyo_Hojin__c == null) {
+            return null;
+        }
+        Id shozoku = jigyo.Juji_Jimusyo_Hojin__r?.Jims_Shozoku_Zerisikai__c;
+        return shozoku != null ? shozoku : jigyo.Juji_Jimusyo_Hojin__c;
+    }
+
     // 従事事業応募の検索。条件は入力された項目のみ付ける
-    private static List<Juji_Jigyo_Oubo__c> selectApplications(Id jigyoId, SearchCondition cond) {
+    private static List<Juji_Jigyo_Oubo__c> selectApplications(Juji_Jigyo__c jigyo, SearchCondition cond) {
+        Id jigyoId = jigyo.Id;
         Map<String, Object> binds = new Map<String, Object>{ 'jigyoId' => jigyoId };
         List<String> wheres = new List<String>();
         wheres.add('Oubo_Juji_Jigyo__c = :jigyoId');
@@ -185,6 +206,11 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         List<String> memberConds = new List<String>{ 'Oubo_Kaiin__c != null' };
         addRange(memberConds, binds, 'Oubo_Kaiin__r.Kaii_Toroku_No__c', 'torokuNo', cond.torokuNoFrom, cond.torokuNoTo);
         addRange(memberConds, binds, 'Oubo_Kaiin__r.Kaii_Sibu__r.Jims_Sibu_Code__c', 'shibuCode', cond.shibuCodeFrom, cond.shibuCodeTo);
+        // 支部コードは税理士会ごとに一意のため、従事事業の税理士会の支部に限る（2026/12/08）
+        if (isEntered(cond.shibuCodeFrom, cond.shibuCodeTo)) {
+            memberConds.add('(Oubo_Kaiin__r.Kaii_Sibu__r.Jims_Shozoku_Zerisikai__c = :kaiId OR Oubo_Kaiin__r.Kaii_Sibu__c = :kaiId)');
+            binds.put('kaiId', kaiIdOf(jigyo));
+        }
         if (namePattern != null) {
             memberConds.add('Oubo_Kaiin__r.Name LIKE :namePattern');
         }

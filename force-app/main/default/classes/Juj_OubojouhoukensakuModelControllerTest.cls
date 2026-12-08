@@ -10,15 +10,28 @@ private class Juj_OubojouhoukensakuModelControllerTest {
 
     @TestSetup
     static void setup() {
-        Account shibu1 = new Account(Name = 'テスト事務所A', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = '東支部');
-        Account shibu2 = new Account(Name = 'テスト事務所B', Jims_Sibu_Code__c = '002', Jims_Sibu_Name__c = '西支部');
-        insert new List<Account>{ shibu1, shibu2 };
+        // 税理士会（本会）：支部の所属税理士会・従事場所マスタの税理士会（従事場所マスタの入力規則で一致が必要。2026/12/08）
+        Account kai = new Account(Name = 'テスト税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0:本会');
+        insert kai;
+        // 別の税理士会（支部コードは税理士会ごとに一意のため、別の会には同じ支部コードがある）
+        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会', Jims_sibu_kubun__c = '0:本会');
+        insert otherKai;
+        Account shibu1 = new Account(Name = 'テスト東支部', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = '東支部',
+            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = kai.Id);
+        Account shibu2 = new Account(Name = 'テスト西支部', Jims_Sibu_Code__c = '002', Jims_Sibu_Name__c = '西支部',
+            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = kai.Id);
+        // 別の会の同じ支部コード（001）の支部、同じ会の事務所（支部区分なし。支部名は空）
+        Account otherShibu = new Account(Name = '別の会の支部', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = '別の会の東支部',
+            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = otherKai.Id);
+        Account office = new Account(Name = 'テスト事務所', Jims_Sibu_Code__c = '002', Jims_Shozoku_Zerisikai__c = kai.Id);
+        insert new List<Account>{ shibu1, shibu2, otherShibu, office };
 
         Juji_Basyo_Master__c basyo = new Juji_Basyo_Master__c(
             JujM_Juji_Basyo_No__c = BASYO_NO,
             JujM_Juji_Basyo_Name__c = 'テスト場所',
             // 従事事業の入力規則：従事事業の事務所・法人と同じ支部コード
-            JujM_Sibu_Code__c = '001'
+            JujM_Sibu_Code__c = '001',
+            JujM_Zeirishikai__c = kai.Id
         );
         insert basyo;
         Juji_Jigyo__c jigyo = new Juji_Jigyo__c(
@@ -198,22 +211,50 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         Assert.isNull(r.get('jigyo'));
     }
 
+    // 名称の取得（画面と同じく従事事業キーを渡す）
+    private static String name(String nameType, String code) {
+        return Juj_OubojouhoukensakuModelController.getName(nameType, code, JIGYO_NO, BASYO_NO, NENDO);
+    }
+
     // 各種名称
     @IsTest
     static void getName_eachType() {
-        Assert.areEqual('山田 太郎', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_TOROKU, '1000001'));
-        Assert.areEqual('西支部', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '002'));
-        Assert.areEqual('山田 一郎', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SODANIN, '9000001'));
+        Assert.areEqual('山田 太郎', name(Juj_OubojouhoukensakuModelController.NAME_TOROKU, '1000001'));
+        Assert.areEqual('西支部', name(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '002'), '事務所（支部区分なし・支部名なし）ではなく支部');
+        Assert.areEqual('東支部', name(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001'), '別の会の同じ支部コードではなく、従事事業の税理士会の支部');
+        Assert.areEqual('テスト税理士会', name(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '000'), '税理士会自身');
+        Assert.areEqual('山田 一郎', name(Juj_OubojouhoukensakuModelController.NAME_SODANIN, '9000001'));
     }
 
     // 未入力・該当なしはnull
     @IsTest
     static void getName_blankOrNotFound_null() {
-        Assert.isNull(Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_TOROKU, ''));
-        Assert.isNull(Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_TOROKU, '9999999'));
-        Assert.isNull(Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '999'));
-        Assert.isNull(Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SODANIN, '9999999'));
-        Assert.isNull(Juj_OubojouhoukensakuModelController.getName('UNKNOWN', '1000001'));
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_TOROKU, ''));
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_TOROKU, '9999999'));
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '999'));
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '900'), '別の会の支部コード');
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_SODANIN, '9999999'));
+        Assert.isNull(name('UNKNOWN', '1000001'));
+    }
+
+    // 支部名：従事事業が取得できない場合は null（税理士会が決まらないため）
+    @IsTest
+    static void getName_shibuWithoutJigyo_null() {
+        Assert.isNull(Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001', null, BASYO_NO, NENDO));
+    }
+
+    // 支部コード条件：別の会の同じ支部コードの会員は対象外
+    @IsTest
+    static void search_shibuCode_otherKaiExcluded() {
+        Account otherShibu = [SELECT Id FROM Account WHERE Name = '別の会の支部'];
+        Contact m3 = new Contact(Kaii_Toroku_No__c = '1000003', LastName = '別会 次郎', Kaii_Sibu__c = otherShibu.Id);
+        insert m3;
+        Juji_Jigyo__c jigyo = [SELECT Id FROM Juji_Jigyo__c WHERE Juji_Juji_Jigyo_No__c = :JIGYO_NO];
+        insert new Juji_Jigyo_Oubo__c(Oubo_Juji_Jigyo__c = jigyo.Id, Oubo_Kaiin__c = m3.Id, Oubo_Uketuke_No__c = 4);
+        Juj_OubojouhoukensakuModelController.SearchCondition c = cond();
+        c.shibuCodeFrom = '001';
+        c.shibuCodeTo = '001';
+        Assert.areEqual(new List<String>{ '1000001' }, jujishaNos(search(c)), '同じ会の東支部（001）の会員のみ');
     }
 
     // ==================== 0件・エラー ====================

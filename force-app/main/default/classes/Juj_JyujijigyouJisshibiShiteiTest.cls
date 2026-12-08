@@ -13,13 +13,18 @@ private class Juj_JyujijigyouJisshibiShiteiTest {
 
     @TestSetup
     static void setup() {
-        Account shibu = new Account(Name = 'テスト事務局', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = 'テスト支部');
+        // 税理士会（本会）：支部の所属税理士会・従事場所マスタの税理士会（従事場所マスタの入力規則で一致が必要。2026/12/08）
+        Account kai = new Account(Name = 'テスト税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0:本会');
+        insert kai;
+        Account shibu = new Account(Name = 'テスト事務局', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = 'テスト支部',
+            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = kai.Id);
         insert shibu;
         Juji_Basyo_Master__c basyo = new Juji_Basyo_Master__c(
             JujM_Juji_Basyo_No__c = BASYO_NO,
             JujM_Juji_Basyo_Name__c = 'テスト場所',
             // 従事事業の入力規則：従事事業の事務所・法人と同じ支部コード
-            JujM_Sibu_Code__c = '001'
+            JujM_Sibu_Code__c = '001',
+            JujM_Zeirishikai__c = kai.Id
         );
         insert basyo;
         Juji_Jigyo__c jigyo = new Juji_Jigyo__c(
