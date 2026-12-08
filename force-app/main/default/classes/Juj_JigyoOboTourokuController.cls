@@ -93,10 +93,10 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final List<String> E_ASSIGNED = new List<String>{ 'WLP007-0006', 'すでに割当されているため削除できません。' }; // No.22
     // 【要確認】メッセージ ID・文言は暫定
     @TestVisible
-    private static final List<String> E_ASSIGNED_NOT_INCLUDED = new List<String>{
+    private static final List<String> E_ASSIGNED_REMOVED = new List<String>{
         'JUJ080-E007',
-        '割当済みの従事可能日が含まれていません。従事可能日を入力し直してください。'
-    }; // No.17-3
+        '割当済みの従事可能日は削除できません。従事可能日を入力し直してください。'
+    }; // No.17-3（2026/12/08 変更：割当済みの応募明細の削除を不可とする）
 
     // 割当フラグ（仮割当）・確定フラグの ON の値
     @TestVisible
@@ -258,7 +258,6 @@ public with sharing class Juj_JigyoOboTourokuController {
                 throw error(E_JUJISHA_NOT_FOUND);
             }
             checkTaikai(jujisha, request.kanoubiDates);
-            checkAssignedIncluded(jigyo.Id, jujisha, request.kanoubiDates);
             // 変更モードは応募をロックしてから取得する（応募明細の排他チェックから登録までの間に、明細が変更されないようにする）
             if (!isAdd) {
                 lockApplication(jigyo.Id, jujisha);
@@ -273,6 +272,7 @@ public with sharing class Juj_JigyoOboTourokuController {
             if (!isAdd) {
                 checkUpdated(existing.Id, request.systemModstamp);
                 checkDetailsUpdated(existing.Oubo_Meisa_Juji_Jigyo_Oubo__r, request.meisaiVersion);
+                checkAssignedNotRemoved(jigyo.Id, jujisha, existing.Oubo_Meisa_Juji_Jigyo_Oubo__r, request.kanoubiDates);
             }
 
             // 受付番号の採番：追加モード、または登録済みの受付番号が 0・未設定（マイページからの応募）の場合、最大値＋1
@@ -882,10 +882,16 @@ public with sharing class Juj_JigyoOboTourokuController {
         return String.valueOf(d.year()) + '/' + String.valueOf(d.month()).leftPad(2, '0') + '/' + String.valueOf(d.day()).leftPad(2, '0');
     }
 
-    // 割当チェック：本人の割当（仮割当を含む）の日時が、登録する従事可能日にすべて含まれていない場合はエラー（追加・変更モードとも）
-    // ※ JUJ081 は本人割当済の時間帯を必ず選択状態で返すため、JUJ081 の表示・応募の読込後に割当が追加された場合等に発生する
+    // 割当チェック（変更モード）：登録済みの応募明細のうち、画面で外した（削除する）時間帯に本人の割当（仮割当を含む）がある場合はエラー
+    // ※ 割当は応募明細を参照するため、割当済みの応募明細は削除できない。JUJ081 では本人割当済の時間帯を変更不可とするが、
+    //    JUJ081 の表示後に割当が追加された場合等に発生する。応募明細にない割当の時間帯は補完しない（2026/12/08 変更）
     @TestVisible
-    private static void checkAssignedIncluded(Id jigyoId, JujishaInfo jujisha, List<KanoubiDate> kanoubiDates) {
+    private static void checkAssignedNotRemoved(
+        Id jigyoId,
+        JujishaInfo jujisha,
+        List<Juji_Jigyo_Oubo_Meisai__c> currentList,
+        List<KanoubiDate> kanoubiDates
+    ) {
         Set<String> selected = new Set<String>();
         if (kanoubiDates != null) {
             for (KanoubiDate kanoubi : kanoubiDates) {
@@ -896,6 +902,16 @@ public with sharing class Juj_JigyoOboTourokuController {
                     selected.add(slotKey(Date.valueOf(kanoubi.kanoubiDate), toTime(slot.startTime), toTime(slot.endTime)));
                 }
             }
+        }
+        Set<String> removed = new Set<String>();
+        for (Juji_Jigyo_Oubo_Meisai__c meisai : currentList == null ? new List<Juji_Jigyo_Oubo_Meisai__c>() : currentList) {
+            String key = slotKey(meisai.Oubo_Meisa_Juji_Kano_Nengapi__c, meisai.Oubo_Meisai_Kaisi_Jikoku__c, meisai.Oubo_Meisai_Syuryo_Jikoku__c);
+            if (!selected.contains(key)) {
+                removed.add(key);
+            }
+        }
+        if (removed.isEmpty()) {
+            return;
         }
         Id memberId = jujisha.jujishaType == TYPE_MEMBER ? jujisha.recordId : null;
         Id sodaninId = jujisha.jujishaType == TYPE_MEMBER ? null : jujisha.recordId;
@@ -908,8 +924,8 @@ public with sharing class Juj_JigyoOboTourokuController {
             AND (Wari_Wriate_Flag__c = :FLAG_ON OR Wari_Kakutei_Flag__c = :FLAG_ON)
             WITH USER_MODE
         ]) {
-            if (!selected.contains(slotKey(wariate.Wari_Juji_Nengapi__c, wariate.Wari_Kaisi_Jikoku__c, wariate.Wari_Syuryo_Jikoku__c))) {
-                throw error(E_ASSIGNED_NOT_INCLUDED);
+            if (removed.contains(slotKey(wariate.Wari_Juji_Nengapi__c, wariate.Wari_Kaisi_Jikoku__c, wariate.Wari_Syuryo_Jikoku__c))) {
+                throw error(E_ASSIGNED_REMOVED);
             }
         }
     }

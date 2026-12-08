@@ -148,12 +148,9 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
                 jujishaNo: this.jujishaNo,
                 shiMei: result.jujishaName
             };
-            // 本人割当済の時間帯のうち、受け取った従事可能日に含まれないものを追加して選択状態とする
+            // 本人割当済の時間帯は変更不可（選択状態は受け取った従事可能日のまま。応募明細にない割当の時間帯は追加しない。2026/12/08）
             this.ownAssigned = toSelection(result.ownAssigned);
             const selection = toSelection(this.kanoubiDates);
-            Object.keys(this.ownAssigned).forEach((date) => {
-                selection[date] = [...new Set([...(selection[date] || []), ...this.ownAssigned[date]])];
-            });
             this.selection = selection;
             this.initialSelection = JSON.parse(JSON.stringify(selection));
 
@@ -228,7 +225,7 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     }
 
     // ========== 選択チェックボックス（日付行） ==========
-    // ON でその日の選択可能な時間帯をすべて追加、OFF ですべて削除（本人割当済を除く）
+    // ON でその日の選択可能な時間帯をすべて追加、OFF ですべて削除（本人割当済の時間帯は変更しない）
     handleRowCheck(event) {
         const date = event.target.dataset.id;
         const day = this.days[date];
@@ -252,36 +249,43 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     }
 
     // ========== 全選択チェックボックス（一覧ヘッダー） ==========
-    // ON で表示期間内の選択可能な時間帯をすべて追加、OFF ですべて削除（本人割当済を除く）
+    // ON で表示期間内の選択可能な時間帯をすべて追加、OFF ですべて削除（本人割当済の時間帯は変更しない）
     handleMasterCheck(event) {
         const checked = event.target.checked;
         const selection = { ...this.selection };
         Object.values(this.days).forEach((day) => {
-            selection[day.jisshibi] = this.withOwn(day.jisshibi, checked ? day.timeSlots.map(slotKey) : []);
+            selection[day.jisshibi] = this.withLocked(day.jisshibi, checked ? day.timeSlots.map(slotKey) : []);
         });
         this.selection = selection;
     }
 
     // ========== 全チェックオフ ==========
-    // 表示期間外の月を含めてすべて削除する（本人割当済を除く）
+    // 表示期間外の月を含めてすべて削除する（本人割当済の時間帯は変更しない：選択中のものは残す）
     handleAllCheckOff() {
-        this.selection = JSON.parse(JSON.stringify(this.ownAssigned));
+        const selection = {};
+        Object.keys(this.selection).forEach((date) => {
+            selection[date] = this.withLocked(date, []);
+        });
+        this.selection = selection;
     }
 
     // ========== クリア ==========
-    // 画面を開いた時の選択状態（JUJ080 から受け取った従事可能日＋本人割当済）に戻す
+    // 画面を開いた時の選択状態（JUJ080 から受け取った従事可能日）に戻す
     handleClear() {
         this.selection = JSON.parse(JSON.stringify(this.initialSelection));
         this.headerMessages = [];
     }
 
-    // 指定日の選択を置き換える（本人割当済の時間帯は常に残す）
+    // 指定日の選択を置き換える（本人割当済の時間帯は変更しない）
     setDaySelection(date, keys) {
-        this.selection = { ...this.selection, [date]: this.withOwn(date, keys) };
+        this.selection = { ...this.selection, [date]: this.withLocked(date, keys) };
     }
 
-    withOwn(date, keys) {
-        return [...new Set([...keys, ...(this.ownAssigned[date] || [])])];
+    // 本人割当済の時間帯は現在の選択状態を保つ（選択中は残し、未選択は追加しない）
+    withLocked(date, keys) {
+        const locked = new Set(this.ownAssigned[date] || []);
+        const current = this.selection[date] || [];
+        return [...new Set([...keys.filter((key) => !locked.has(key)), ...current.filter((key) => locked.has(key))])];
     }
 
     // ========== 展開ボタン（日付行）：時間帯行の表示／非表示 ==========
@@ -439,7 +443,7 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
                 // 時間帯行は区分による色付けをしない
                 rowClass: CHILD_ROW,
                 isSelected: selected.has(key),
-                // 本人割当済の時間帯は選択状態のまま選択不可
+                // 本人割当済の時間帯は変更不可（応募明細にある場合は選択状態、ない場合は未選択のまま）
                 isDisabled: own.has(key)
             };
         });
@@ -467,11 +471,15 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
         };
     }
 
-    // 全選択：表示期間内の選択可能な時間帯がすべて選択されている場合 ON
+    // 全選択：表示期間内の選択可能な時間帯（本人割当済を除く）がすべて選択されている場合 ON
     get isAllSelected() {
         const selectable = [];
         Object.values(this.days).forEach((day) => {
-            day.timeSlots.forEach((slot) => selectable.push([day.jisshibi, slotKey(slot)]));
+            const locked = new Set(this.ownAssigned[day.jisshibi] || []);
+            day.timeSlots
+                .map(slotKey)
+                .filter((key) => !locked.has(key))
+                .forEach((key) => selectable.push([day.jisshibi, key]));
         });
         return selectable.length > 0 && selectable.every(([date, key]) => (this.selection[date] || []).includes(key));
     }

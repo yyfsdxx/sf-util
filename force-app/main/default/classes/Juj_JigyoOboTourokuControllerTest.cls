@@ -965,39 +965,42 @@ private class Juj_JigyoOboTourokuControllerTest {
         );
     }
 
-    // 追加モード：本人の割当（仮割当）の日時が従事可能日に含まれていない場合はエラー（登録しない）
+    // 追加モード：応募明細にない割当（応募なしの割当）があってもエラーにならず、割当の時間帯は補完しない（2026/12/08）
     @IsTest
-    static void saveApplication_addMode_assignedNotIncluded_error() {
+    static void saveApplication_addMode_unappliedAssignment_ok() {
         insertMemberWariate(11, 15, 10, 11, false);
-        try {
-            save(addRequest(MEMBER_NO));
-            Assert.fail('例外が発生すること');
-        } catch (AuraHandledException e) {
-            Assert.areEqual(Juj_JigyoOboTourokuController.E_ASSIGNED_NOT_INCLUDED[1], e.getMessage());
-        }
-        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '登録されないこと');
-    }
-
-    // 本人の割当（確定）の日時が従事可能日に含まれている場合はエラーにならない
-    @IsTest
-    static void saveApplication_assignedIncluded_ok() {
-        insertMemberWariate(11, 1, 13, 15, true); // addRequest の 2026-11-01 13:00-15:00
         save(addRequest(MEMBER_NO));
-        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '登録されること');
+        Assert.areEqual(0, [
+            SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_Meisa_Juji_Kano_Nengapi__c = :Date.newInstance(2026, 11, 15)
+        ], '割当の時間帯は応募明細に追加されないこと');
     }
 
-    // 変更モード：応募の読込後に割当が追加され、その日時が従事可能日に含まれていない場合はエラー
+    // 変更モード：割当済みの応募明細を外した（削除する）場合はエラー（登録しない）
     @IsTest
-    static void saveApplication_changeMode_assignedNotIncluded_error() {
+    static void saveApplication_changeMode_assignedRemoved_error() {
         Juji_Jigyo_Oubo__c app = createMemberApplication(1);
-        Juj_JigyoOboTourokuController.SaveRequest req = changeRequest(app);
-        insertMemberWariate(11, 20, 9, 10, true);
+        Juj_JigyoOboTourokuController.SaveRequest req = changeRequest(app); // 11/01 09:00-12:00 を外す
+        insertMemberWariate(11, 1, 9, 12, true);
         try {
             save(req);
             Assert.fail('例外が発生すること');
         } catch (AuraHandledException e) {
-            Assert.areEqual(Juj_JigyoOboTourokuController.E_ASSIGNED_NOT_INCLUDED[1], e.getMessage());
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_ASSIGNED_REMOVED[1], e.getMessage());
         }
+        Assert.areEqual(2, details(app.Id).size(), '応募明細が変わらないこと');
+    }
+
+    // 変更モード：割当済みの応募明細を残す場合、応募明細にない割当がある場合はエラーにならない
+    @IsTest
+    static void saveApplication_changeMode_assignedKept_ok() {
+        Juji_Jigyo_Oubo__c app = createMemberApplication(1);
+        Juj_JigyoOboTourokuController.SaveRequest req = changeRequest(app); // 11/01 13:00-15:00 は残す
+        insertMemberWariate(11, 1, 13, 15, true);
+        insertMemberWariate(11, 20, 9, 10, false); // 応募明細にない割当
+        save(req);
+        List<Juji_Jigyo_Oubo_Meisai__c> result = details(app.Id);
+        Assert.areEqual(2, result.size(), '11/01 13:00-15:00 と 11/08 09:00-12:00（11/20 は補完しない）');
     }
 
     // ==================== 全削除の事前チェック（確認ダイアログの前）====================
