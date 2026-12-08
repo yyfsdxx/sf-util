@@ -32,6 +32,9 @@ String STAFF_FIRST_NAME = '近畿会事務局';
 // スクリプトは ACC を削除せず、ない場合のみ作成する（配下の Contact も会員 M1〜M5 以外は操作しない）。
 // 取引先リレーションはカスタマーの ACC にのみ作成する（Name＝RELATION_PREFIX＋Account 名）
 String RELATION_PREFIX = 'テスト用：近畿税理士会→';
+// 従事事業の所有者（2026/12/07）：空白＝実行ユーザ。ユーザの Id（005…）を設定すると、従事事業（8件）の所有者をそのユーザにする
+// ※ 従事事業明細・割当は主従のため所有者は従事事業に従う。応募・会員等は実行ユーザのまま
+String JIGYO_OWNER_ID = '';
 // 旧キー：借用の事務所・法人（マイページ_テスト用）との取引先リレーション（2026/12/07 の一時版。削除のみ）
 String OLD_RELATION_NAME = 'テスト用：近畿税理士会→借用事務所';
 
@@ -198,6 +201,11 @@ jigyo.get('C').Juji_Skill_Hojin_Zei__c = true; // 法人税
 jigyo.get('C').Juji_Skill_Syohi_Zei__c = true; // 消費税
 // 事業D（スキル任意）は 贈与税 を対象外とする（任意入力で対象外の科目が非活性になることの確認用）
 jigyo.get('D').Juji_Skill_Zoyo_Zei__c = false;
+if (String.isNotBlank(JIGYO_OWNER_ID)) {
+    for (Juji_Jigyo__c j : jigyo.values()) {
+        j.OwnerId = JIGYO_OWNER_ID;
+    }
+}
 insert jigyo.values();
 
 // ---------- 4. 従事事業明細（実施日）----------
