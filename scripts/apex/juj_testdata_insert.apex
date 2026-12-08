@@ -77,10 +77,12 @@ for (Account a : [
 }
 List<Account> newAccounts = new List<Account>();
 if (!accByName.containsKey(ACCOUNT_NAMES[0])) {
-    newAccounts.add(new Account(Name = ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部'));
+    newAccounts.add(new Account(Name = ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部',
+        Jims_Shozoku_Zerisikai__c = STAFF_ACCOUNT_ID));
 }
 if (!accByName.containsKey(ACCOUNT_NAMES[1])) {
-    newAccounts.add(new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部'));
+    newAccounts.add(new Account(Name = ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部',
+        Jims_Shozoku_Zerisikai__c = STAFF_ACCOUNT_ID));
 }
 insert newAccounts;
 for (Account a : newAccounts) {
@@ -90,8 +92,11 @@ Account acc1 = accByName.get(ACCOUNT_NAMES[0]);
 Account acc2 = accByName.get(ACCOUNT_NAMES[1]);
 
 // ---------- 1-3. 支部（事務局）の Account（毎回作成）----------
-Account sb1 = new Account(Name = SIBU_ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部', Jims_sibu_kubun__c = '2:支部');
-Account sb2 = new Account(Name = SIBU_ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部', Jims_sibu_kubun__c = '2:支部');
+// 所属税理士会（Jims_Shozoku_Zerisikai__c）＝近畿税理士会（STAFF_ACCOUNT_ID）。従事場所マスタの税理士会と同じにする（従事場所マスタの入力規則。2026/12/08）
+Account sb1 = new Account(Name = SIBU_ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部', Jims_sibu_kubun__c = '2:支部',
+    Jims_Shozoku_Zerisikai__c = STAFF_ACCOUNT_ID); // 所属税理士会＝近畿税理士会
+Account sb2 = new Account(Name = SIBU_ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部', Jims_sibu_kubun__c = '2:支部',
+    Jims_Shozoku_Zerisikai__c = STAFF_ACCOUNT_ID); // 所属税理士会＝近畿税理士会
 insert new List<Account>{ sb1, sb2 };
 
 // ---------- 1-2. 取引先リレーション（近畿税理士会 → ACC1・ACC2、管理元）----------
@@ -121,9 +126,11 @@ System.debug(LoggingLevel.ERROR, '取引先リレーション（近畿税理士�
 
 // ---------- 2. 従事場所マスタ（支部コードは従事事業の事務所・法人と同じにする：入力規則）----------
 Juji_Basyo_Master__c bs1 = new Juji_Basyo_Master__c(
-    JujM_Juji_Basyo_No__c = BASYO_NOS[0], JujM_Juji_Basyo_Name__c = 'テスト会場', JujM_Sibu_Code__c = SIBU_CODES[0]);
+    JujM_Juji_Basyo_No__c = BASYO_NOS[0], JujM_Juji_Basyo_Name__c = 'テスト会場', JujM_Sibu_Code__c = SIBU_CODES[0],
+    JujM_Zeirishikai__c = STAFF_ACCOUNT_ID); // 税理士会＝近畿税理士会（支部の所属税理士会と同じ：入力規則）
 Juji_Basyo_Master__c bs2 = new Juji_Basyo_Master__c(
-    JujM_Juji_Basyo_No__c = BASYO_NOS[1], JujM_Juji_Basyo_Name__c = 'テスト西会場', JujM_Sibu_Code__c = SIBU_CODES[1]);
+    JujM_Juji_Basyo_No__c = BASYO_NOS[1], JujM_Juji_Basyo_Name__c = 'テスト西会場', JujM_Sibu_Code__c = SIBU_CODES[1],
+    JujM_Zeirishikai__c = STAFF_ACCOUNT_ID); // 税理士会＝近畿税理士会（支部の所属税理士会と同じ：入力規則）
 insert new List<Juji_Basyo_Master__c>{ bs1, bs2 };
 
 // ---------- 3. 従事事業 ----------
