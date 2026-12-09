@@ -79,7 +79,11 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         }
         if (nameType == NAME_SHIBU) {
             // 従事事業の税理士会に所属する支部（支部区分あり）のうち、支部コードが一致するもの（税理士会自身を含む）
+            // 従事事業が取得できない場合は、ログインユーザの税理士会とする（防御用。内部ユーザは取得できない）
             Id kaiId = kaiIdOf(selectJigyo(jujiJigyoNo, jujiBasyoNo, jisiNendo));
+            if (kaiId == null) {
+                kaiId = loginUserKaiId();
+            }
             if (kaiId == null) {
                 return null;
             }
@@ -179,6 +183,25 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         }
         Id shozoku = jigyo.Juji_Jimusyo_Hojin__r?.Jims_Shozoku_Zerisikai__c;
         return shozoku != null ? shozoku : jigyo.Juji_Jimusyo_Hojin__c;
+    }
+
+    // ログインユーザの税理士会：所属事務局（User.AccountId）の所属税理士会。ない場合（本会の職員）は所属事務局自身。
+    // 内部ユーザ（AccountId なし）は null
+    @TestVisible
+    private static Id loginAccountIdForTest; // テスト用（外部ユーザを作成せずに所属事務局を指定する）
+
+    private static Id loginUserKaiId() {
+        Id accountId = Test.isRunningTest() && loginAccountIdForTest != null
+            ? loginAccountIdForTest
+            : [SELECT AccountId FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE].AccountId;
+        if (accountId == null) {
+            return null;
+        }
+        List<Account> recs = [SELECT Id, Jims_Shozoku_Zerisikai__c FROM Account WHERE Id = :accountId WITH USER_MODE];
+        if (recs.isEmpty()) {
+            return null;
+        }
+        return recs[0].Jims_Shozoku_Zerisikai__c != null ? recs[0].Jims_Shozoku_Zerisikai__c : recs[0].Id;
     }
 
     // 従事事業応募の検索。条件は入力された項目のみ付ける

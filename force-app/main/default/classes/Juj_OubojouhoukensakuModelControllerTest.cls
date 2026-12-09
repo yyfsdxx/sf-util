@@ -237,10 +237,21 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         Assert.isNull(name('UNKNOWN', '1000001'));
     }
 
-    // 支部名：従事事業が取得できない場合は null（税理士会が決まらないため）
+    // 支部名：従事事業が取得できず、ログインユーザの税理士会もない（内部ユーザ）場合は null
     @IsTest
     static void getName_shibuWithoutJigyo_null() {
         Assert.isNull(Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001', null, BASYO_NO, NENDO));
+    }
+
+    // 支部名：従事事業が取得できない場合は、ログインユーザ（外部ユーザ）の税理士会の支部から取得（防御用）
+    @IsTest
+    static void getName_shibuWithoutJigyo_loginUserKai() {
+        // 支部の職員（所属事務局＝支部、所属税理士会＝テスト税理士会）
+        Juj_OubojouhoukensakuModelController.loginAccountIdForTest = [SELECT Id FROM Account WHERE Name = 'テスト西支部'].Id;
+        Assert.areEqual('東支部', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001', null, null, null));
+        // 本会の職員（所属事務局＝税理士会自身）
+        Juj_OubojouhoukensakuModelController.loginAccountIdForTest = [SELECT Id FROM Account WHERE Name = '別の税理士会'].Id;
+        Assert.areEqual('別の会の東支部', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001', null, null, null));
     }
 
     // 支部コード条件：別の会の同じ支部コードの会員は対象外
