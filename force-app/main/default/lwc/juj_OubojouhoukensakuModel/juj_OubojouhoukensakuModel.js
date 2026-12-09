@@ -442,7 +442,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         } else if (screenId === SUB_SHIBU) {
             this.setConditionNo(field, rec.shibuCode, rec.shibuName);
         } else if (screenId === SUB_JUJISHA) {
-            // ※ 登録番号の検索ボタンは現在なし（html でコメントアウト）
+            // 登録番号の検索ボタン（2026/12/09 復活）
             // 相談員（登録番号なし）が選択された場合は設定しない
             if (rec.torokuNo) {
                 this.setConditionNo(field, rec.torokuNo, rec.name);

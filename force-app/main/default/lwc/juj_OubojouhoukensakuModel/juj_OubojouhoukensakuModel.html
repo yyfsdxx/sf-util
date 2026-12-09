@@ -230,7 +230,7 @@
                                             onblur={handleNoBlur}
                                         ></lightning-input>
                                     </div>
-                                    <!-- 登録番号の検索ボタンは、対応する共通子画面がないため使用しない
+                                    <!-- 登録番号の検索ボタン（2026/12/09 復活）：従事対象者検索（JUJ140）。会員のみ設定する -->
                                     <div class="slds-col slds-grow-none">
                                         <lightning-button
                                             label="検索"
@@ -239,7 +239,6 @@
                                             onclick={handleSubSearchClick}
                                         ></lightning-button>
                                     </div>
-                                    -->
                                     <div class="slds-col">
                                         <div
                                             style="
@@ -273,7 +272,7 @@
                                             onblur={handleNoBlur}
                                         ></lightning-input>
                                     </div>
-                                    <!-- 登録番号の検索ボタンは、対応する共通子画面がないため使用しない
+                                    <!-- 登録番号の検索ボタン（2026/12/09 復活）：従事対象者検索（JUJ140）。会員のみ設定する -->
                                     <div class="slds-col slds-grow-none">
                                         <lightning-button
                                             label="検索"
@@ -282,7 +281,6 @@
                                             onclick={handleSubSearchClick}
                                         ></lightning-button>
                                     </div>
-                                    -->
                                     <div class="slds-col">
                                         <div
                                             style="
@@ -569,11 +567,10 @@
     <template if:true={isShibuSearchOpen}>
         <c-juj_-shibu-kensaku z-index-level={subScreenLevel} onselect={handleSubScreenSelect} onclose={handleSubScreenClose}></c-juj_-shibu-kensaku>
     </template>
-    <!-- 登録番号の検索ボタンがないため未使用
+    <!-- 登録番号の検索ボタン（従事対象者検索。会員の登録番号のみ設定し、相談員は設定しない） -->
     <template if:true={isJujishaSearchOpen}>
         <c-juj_-taishosha-kensaku z-index-level={subScreenLevel} onselect={handleSubScreenSelect} onclose={handleSubScreenClose}></c-juj_-taishosha-kensaku>
     </template>
-    -->
     <template if:true={isSodaninSearchOpen}>
         <c-juj_-sodanin-joho-kensaku z-index-level={subScreenLevel} onselect={handleSubScreenSelect} onclose={handleSubScreenClose}></c-juj_-sodanin-joho-kensaku>
     </template>
