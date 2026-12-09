@@ -668,11 +668,23 @@ export default class JujJigyoOboTouroku extends LightningElement {
         try {
             await deleteApplication({ ...this.jigyoKey, jujishaNo: this.jujishaNo, systemModstamp: this.systemModstamp });
             this.resetJujishaAndApplication();
+            await this.refreshLastUketukeNo();
             this.showSuccess(MSG.DELETED);
         } catch (error) {
             this.showError(error);
         } finally {
             this.isLoading = false;
+        }
+    }
+
+    // 削除・全削除の後、最終受付番号（事業の受付番号の最大値）を取得し直す（2026/12/09）
+    // 取得に失敗しても削除は完了しているため、エラーは表示しない（最終受付番号は表示中の値のまま）
+    async refreshLastUketukeNo() {
+        try {
+            const result = await getJigyo({ ...this.jigyoKey });
+            this.lastUketukeNo = result.jigyo ? result.jigyo.lastUketukeNo : null;
+        } catch (error) {
+            // 何もしない
         }
     }
 
@@ -705,6 +717,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
         try {
             await deleteAllApplications({ ...this.jigyoKey });
             this.resetJujishaAndApplication();
+            await this.refreshLastUketukeNo();
             this.showSuccess(MSG.DELETED);
         } catch (error) {
             this.showError(error);
