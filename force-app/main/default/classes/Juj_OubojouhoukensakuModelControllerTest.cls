@@ -11,18 +11,18 @@ private class Juj_OubojouhoukensakuModelControllerTest {
     @TestSetup
     static void setup() {
         // 税理士会（本会）：支部の所属税理士会・従事場所マスタの税理士会（従事場所マスタの入力規則で一致が必要。2026/12/08）
-        Account kai = new Account(Name = 'テスト税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0:本会');
+        Account kai = new Account(Name = 'テスト税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0');
         insert kai;
         // 別の税理士会（支部コードは税理士会ごとに一意のため、別の会には同じ支部コードがある）
-        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会', Jims_sibu_kubun__c = '0:本会');
+        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会', Jims_sibu_kubun__c = '0');
         insert otherKai;
         Account shibu1 = new Account(Name = 'テスト東支部', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = '東支部',
-            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = kai.Id);
+            Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kai.Id);
         Account shibu2 = new Account(Name = 'テスト西支部', Jims_Sibu_Code__c = '002', Jims_Sibu_Name__c = '西支部',
-            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = kai.Id);
+            Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kai.Id);
         // 別の会の同じ支部コード（001）の支部、同じ会の事務所（支部区分なし。支部名は空）
         Account otherShibu = new Account(Name = '別の会の支部', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = '別の会の東支部',
-            Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = otherKai.Id);
+            Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = otherKai.Id);
         Account office = new Account(Name = 'テスト事務所', Jims_Sibu_Code__c = '002', Jims_Shozoku_Zerisikai__c = kai.Id);
         insert new List<Account>{ shibu1, shibu2, otherShibu, office };
 

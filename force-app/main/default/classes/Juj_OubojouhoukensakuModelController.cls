@@ -16,7 +16,7 @@ public with sharing class Juj_OubojouhoukensakuModelController {
     private static final String DATETIME_FORMAT = 'yyyy/MM/dd HH:mm:ss';
 
     // 支部の Account の支部区分（本会・支部連・支部。事務所・法人は空白）
-    private static final List<String> SIBU_KUBUNS = new List<String>{ '0:本会', '1:支部連', '2:支部' };
+    private static final List<String> SIBU_KUBUNS = new List<String>{ '0', '1', '2' }; // API 参照名（表示ラベル：0:本会・1:支部連・2:支部。2026/12/10 変更）
 
     // 相関（区間）チェックのメッセージ（{メッセージID, 文言}。{0} は項目名）【要確認 QA-20】ID は暫定
     @TestVisible

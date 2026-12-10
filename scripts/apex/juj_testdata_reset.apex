@@ -34,7 +34,7 @@ DELETE_SIBU_CODES.addAll(new List<String>{ 'T01', 'T02' });
 List<String> ACCOUNT_NAMES = new List<String>{ 'テスト東事務所', 'テスト西事務所' }; // 事務所・法人名（ACC1・ACC2。常駐）
 // 支部（事務局）の Account（2026/12/07）：従事事業の事務所・法人（支部コード・支部名の取得元）と会員の支部（参照）に設定する。
 // 従事事業の事務所・法人は支部（支部区分＝本会・支部連・支部）の Account（CSV 登録 32-1 No.21 と同じ）。毎回 削除・作成する
-List<String> SIBU_ACCOUNT_NAMES = new List<String>{ 'テスト東支部', 'テスト西支部' }; // 支部コード 991・992、支部区分＝2:支部
+List<String> SIBU_ACCOUNT_NAMES = new List<String>{ 'テスト東支部', 'テスト西支部' }; // 支部コード 991・992、支部区分＝2（2:支部）
 // 職員（事務局ユーザの Contact。登録番号なし）：借用の Account（近畿税理士会・支部区分＝0:本会・支部コード 003）に登録する
 // ※ 借用の Account は登録・削除しない。職員の Contact はユーザがある場合は削除しない（ユーザ付きの Contact は削除できないため）
 Id STAFF_ACCOUNT_ID = '001BE00000UrghOYAR'; // 近畿税理士会（dev1）
@@ -120,9 +120,9 @@ Account acc2 = accByName.get(ACCOUNT_NAMES[1]);
 
 // ---------- 1-3. 支部（事務局）の Account（毎回作成）----------
 // 所属税理士会（Jims_Shozoku_Zerisikai__c）＝近畿税理士会（STAFF_ACCOUNT_ID）。従事場所マスタの税理士会と同じにする（従事場所マスタの入力規則。2026/12/08）
-Account sb1 = new Account(Name = SIBU_ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部', Jims_sibu_kubun__c = '2:支部',
+Account sb1 = new Account(Name = SIBU_ACCOUNT_NAMES[0], Jims_Sibu_Code__c = SIBU_CODES[0], Jims_Sibu_Name__c = 'テスト東支部', Jims_sibu_kubun__c = '2',
     Jims_Shozoku_Zerisikai__c = STAFF_ACCOUNT_ID); // 所属税理士会＝近畿税理士会
-Account sb2 = new Account(Name = SIBU_ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部', Jims_sibu_kubun__c = '2:支部',
+Account sb2 = new Account(Name = SIBU_ACCOUNT_NAMES[1], Jims_Sibu_Code__c = SIBU_CODES[1], Jims_Sibu_Name__c = 'テスト西支部', Jims_sibu_kubun__c = '2',
     Jims_Shozoku_Zerisikai__c = STAFF_ACCOUNT_ID); // 所属税理士会＝近畿税理士会
 insert new List<Account>{ sb1, sb2 };
 
