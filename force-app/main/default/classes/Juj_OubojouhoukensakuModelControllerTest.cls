@@ -11,7 +11,8 @@ private class Juj_OubojouhoukensakuModelControllerTest {
     @TestSetup
     static void setup() {
         // 税理士会（本会）：支部の所属税理士会・従事場所マスタの税理士会（従事場所マスタの入力規則で一致が必要。2026/12/08）
-        Account kai = new Account(Name = 'テスト税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0');
+        // Name は従事場所マスタの税理士会（検索用）（制限付き選択リスト）にトリガで設定されるため、実在の税理士会名とする
+        Account kai = new Account(Name = '近畿税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0');
         insert kai;
         // 別の税理士会（支部コードは税理士会ごとに一意のため、別の会には同じ支部コードがある）
         Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会', Jims_sibu_kubun__c = '0');
