@@ -560,7 +560,9 @@ private class Juj_JigyoCsvCheckControllerTest {
                 row('jisseki', 3, JIGYO_NO, new Map<String, String>{
                     'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'hojinNo' => '000123', 'hojinEdaban' => '002', 'ginkoCode' => '0001', 'sitenCode' => '999'
                 }),
-                row('jisseki', 4, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'ginkoCode' => '9999', 'sitenCode' => '001' })
+                row('jisseki', 4, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'ginkoCode' => '9999', 'sitenCode' => '001' }),
+                row('jisseki', 5, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'sitenCode' => '001' }),
+                row('jisseki', 6, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'ginkoCode' => '0001' })
             },
             USER_JIMUKYOKU
         );
@@ -570,6 +572,8 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('jisseki:3:90'), '支店なし');
         Assert.isFalse(result.contains('jisseki:4:89'), '法人番号なしはチェックしない');
         Assert.isTrue(result.contains('jisseki:4:90'), '銀行なし');
+        Assert.isTrue(result.contains('jisseki:5:90'), '銀行コードが空で支店コードのみ');
+        Assert.isFalse(result.contains('jisseki:6:90'), '銀行コードのみ（支店コードが空）はチェックしない');
     }
 
     // 一括割当実行中（No.25・30）：従事事業.バッチ処理ステータス＝true、開始日時は従事事業の最終更新日時

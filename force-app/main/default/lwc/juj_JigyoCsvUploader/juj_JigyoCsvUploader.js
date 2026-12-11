@@ -63,6 +63,7 @@ const TEMPLATES = {
     'SYSTEM-5101': '[xxxxx] を入力してください。',
     'SYSTEM-5102': '[xxxxx] には [yyyyy] のみ入力可能です。zzzzz',
     'SYSTEM-5104': '[xxxxx] の入力範囲が不正です。',
+    'SYSTEM-5106': '[xxxxx] の値が不正です。',
     'SYSTEM-5108': '[xxxxx] には [yyyyy] を入力してください。',
     'SYSTEM-6102': '対象ファイルには xxxxx 形式を指定してください。',
     'SYSTEM-6103': '対象ファイルにはデータが存在しません。',
@@ -1755,8 +1756,9 @@ export default class JujJigyoCsvUploader extends LightningElement {
         });
     }
 
+    // 戻るボタン：従事事業メニュー（juj_JigyoMenu）が遷移元の画面に戻す（応募画面と同じ back イベント）
     handleBack() {
-        console.log('前の画面に戻ります');
+        this.dispatchEvent(new CustomEvent('back'));
     }
 
     // 登録ボタン：ファイル単位のチェック（No.1～3）の後、確認ダイアログを表示する

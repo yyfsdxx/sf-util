@@ -962,7 +962,8 @@ public with sharing class Juj_JigyoCsvCheckController {
         String sitenCode = val(r, 'sitenCode');
         if (String.isNotBlank(ginkoCode) && !ginkoCodes.contains(ginkoCode)) {
             add(r, 90, 'WLP029-0015', X_GINKO_CODE);
-        } else if (String.isNotBlank(ginkoCode) && String.isNotBlank(sitenCode) && !sitenKeys.contains(ginkoCode + '|' + sitenCode)) {
+        } else if (String.isNotBlank(sitenCode) && (String.isBlank(ginkoCode) || !sitenKeys.contains(ginkoCode + '|' + sitenCode))) {
+            // 銀行コードが空で支店コードのみの場合もエラー（振込個人の場合は No.79 でファイル内チェックのエラーになり、ここには来ない）
             add(r, 90, 'WLP029-0015', X_SITEN_CODE);
         }
         if (person != null && c.existing != null && jissSameKeys.contains(c.existing.Id + '|' + k + '|' + slot)) {
