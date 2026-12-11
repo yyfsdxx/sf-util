@@ -4,7 +4,7 @@
  *   エラーの収集・出力／ファイル内チェック／事業単位の整理／整合性チェック／画面（コンポーネント）。後で差し替える部品は見出しで区切っている。
  * 処理の流れ（設計書「31」前提 4）：
  *   登録ボタン → ファイル単位のチェック（No.1～3、画面に表示）→ 確認ダイアログ
- *   → ファイルの読込（No.4・読込不可、画面に表示）→ ファイル内チェック（ログに出力）
+ *   → ファイルの読込（No.4・読込不可、画面に表示）→ 件数上限（No.97・98、画面に表示）→ ファイル内チェック（ログに出力）
  *   → ② 事業単位の整理 → ③④ 整合性チェック（ログに出力）→ ⑤ 事業単位の登録（設計書「32-2」）
  * ※ 行単位のエラーはコンソールログに出力し、ポップアップ・エラーログ（ダウンロード）で知らせる。画面には SYSTEM-6105（登録時は WLP029-0032）を表示する【要確認 F-8】
  */
@@ -57,6 +57,9 @@ const TEMPLATES = {
     'WLP029-0031': '登録できませんでした。（xxxxx）',
     'WLP029-0032': '登録できなかった従事事業があります。（登録済み xxxxx 件、未登録 yyyyy 件）',
     'WLP029-0033': '登録しました。（従事事業 xxxxx 件）',
+    // 件数上限（No.97・98。12/10 決定、「44」）。ID・文言は仮【要確認 C-8】
+    'WLP029-0034': '取込データの行数（xxxxx 行）が 1 回に登録できる上限（yyyyy 行）を超えています。ファイルを分けて登録してください。',
+    'WLP029-0035': '従事事業（xxxxx）の行数（yyyyy 行）が 1 事業で 1 回に登録できる上限（zzzzz 行）を超えています。この事業のデータは複数回に分けて登録してください。',
     'SYSTEM-5101': '[xxxxx] を入力してください。',
     'SYSTEM-5102': '[xxxxx] には [yyyyy] のみ入力可能です。zzzzz',
     'SYSTEM-5104': '[xxxxx] の入力範囲が不正です。',
@@ -1288,6 +1291,46 @@ const FILE_KEYS = Object.values(FILE_KEY);
 
 const jigyoKeyOf = (data) => [data.jigyoNo, data.basyoNo, data.nendo].join('|');
 
+// ============================================================
+// 件数上限（No.97・98）
+// ============================================================
+/**
+ * 従事事業CSV登録 件数上限（12/10 決定。測定結果と根拠は「44」）
+ * 読込の直後、ファイル内チェックの前に判定する。超えた場合は画面頭部に表示し、チェック・登録を行わない。
+ * 行数：見出し行・空行を除くデータ行（6 ファイルの合計）。事業は各ファイルの先頭 3 列（事業キー）の値で分ける（値の形式はまだチェックしない）
+ */
+const MAX_ROWS_PER_IMPORT = 120000; // No.97 1 回の取込（画面の待ち時間 約 5 分）
+const MAX_ROWS_PER_JIGYO = 6000; // No.98 1 事業（1 事業＝1 トランザクションのガバナ制限）
+
+const formatCount = (n) => n.toLocaleString('ja-JP');
+
+/**
+ * @param {Array} files 読み込んだファイル [{ rows: [{ lineNo, values }] }]
+ * @returns {string[]} 画面頭部に表示するメッセージ
+ */
+function checkRowLimits(files) {
+    const messages = [];
+    const total = files.reduce((sum, file) => sum + file.rows.length, 0);
+    if (total > MAX_ROWS_PER_IMPORT) {
+        messages.push(getMessage('WLP029-0034', formatCount(total), formatCount(MAX_ROWS_PER_IMPORT)));
+    }
+    const counts = new Map();
+    files.forEach((file) => {
+        file.rows.forEach(({ values }) => {
+            const [jigyoNo = '', basyoNo = '', nendo = ''] = values;
+            const key = jigyoKeyOf({ jigyoNo, basyoNo, nendo });
+            const count = counts.get(key);
+            counts.set(key, count ? { ...count, rows: count.rows + 1 } : { jigyoNo, basyoNo, nendo, rows: 1 });
+        });
+    });
+    counts.forEach((g) => {
+        if (g.rows > MAX_ROWS_PER_JIGYO) {
+            messages.push(getMessage('WLP029-0035', jigyoLabel(g), formatCount(g.rows), formatCount(MAX_ROWS_PER_JIGYO)));
+        }
+    });
+    return messages;
+}
+
 /**
  * @param {Array} parsedFiles checkCategory1 の parsedFiles
  * @returns {Array<{key: string, jigyoNo: string, basyoNo: string, nendo: string, files: object}>}
@@ -1805,6 +1848,14 @@ export default class JujJigyoCsvUploader extends LightningElement {
                 });
             }
         });
+
+        // No.97・98 件数上限（超えた場合はチェック・登録を行わない）
+        const limitErrors = checkRowLimits(files);
+        if (limitErrors.length > 0) {
+            this.showHeaderMessages([...screenErrors, ...limitErrors]);
+            timer.print();
+            return;
+        }
 
         // ファイル内チェック（行単位のエラーはログに出力する）
         let parsedFiles = [];
