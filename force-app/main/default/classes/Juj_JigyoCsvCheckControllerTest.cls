@@ -523,28 +523,6 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isFalse(result.contains('jisseki:3:88'), '親税理士番号あり');
     }
 
-    // 親税理士番号の一致（No.97）：CSV の親税理士番号 と 会員.親税理士登録番号（実績の親税理士番号の数式の参照元）
-    @IsTest
-    static void check_oyaNo() {
-        Account shibu = [SELECT Id FROM Account WHERE Jims_Sibu_Code__c = :SIBU_CODE LIMIT 1];
-        insert new Contact(Kaii_Toroku_No__c = '2345678', LastName = 'テスト 補助', AccountId = shibu.Id, Kaii_Oya_Zeirisi_Toroku_No__c = MEMBER_NO);
-        Set<String> result = check(
-            NEW_JIGYO_NO,
-            new List<Juj_JigyoCsvCheckController.RowData>{
-                row('jisseki', 2, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => '2345678', 'jujiNengapi' => DAY1, 'oyaNo' => MEMBER_NO }),
-                row('jisseki', 3, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => '2345678', 'jujiNengapi' => DAY2, 'oyaNo' => '2345678' }),
-                row('jisseki', 4, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'oyaNo' => '2345678' }),
-                row('jisseki', 5, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => '2345678', 'jujiNengapi' => DAY3, 'oyaNo' => WRONG_NO })
-            },
-            USER_JIMUKYOKU
-        );
-        Assert.isFalse(result.contains('jisseki:2:97'), '会員の親税理士登録番号と一致');
-        Assert.isTrue(result.contains('jisseki:3:97'), '会員の親税理士登録番号と不一致');
-        Assert.isTrue(result.contains('jisseki:4:97'), '会員の親税理士登録番号が空');
-        Assert.isTrue(result.contains('jisseki:5:88'), '親税理士番号の会員なし');
-        Assert.isFalse(result.contains('jisseki:5:97'), '親税理士番号の会員がない場合は No.88 のみ');
-    }
-
     // 事業の行が複数のリクエストに分かれる場合：他のリクエストの行との関連（No.29・39・50・59・60・69・72）は LWC が求めた値で判定する
     @IsTest
     static void check_splitRequest() {

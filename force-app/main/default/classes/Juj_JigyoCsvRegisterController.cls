@@ -38,6 +38,8 @@ public with sharing class Juj_JigyoCsvRegisterController {
     // 登録に使うマスタ・既存データ（1 回の呼出しの事業分をまとめて取得する）
     private Map<String, Juji_Basyo_Master__c> basyoByNo = new Map<String, Juji_Basyo_Master__c>(); // 従事場所No → 従事場所マスタ
     private Map<String, Id> sibuIdByCode = new Map<String, Id>(); // 支部コード → 事務所・法人（支部）
+    @TestVisible
+    private static Id kaiIdForQuery; // 支部コードで 事務所・法人 を検索するときの会（整合性チェックと同じ。null は絞らない）
     private Map<String, Juji_Jigyo__c> jigyoByKey = new Map<String, Juji_Jigyo__c>(); // 従事事業No|従事場所マスタ ID|実施年度 → 既存の従事事業
     private Map<String, Id> contactByNo = new Map<String, Id>(); // 登録番号 → 会員
     private Map<String, Id> soudaninByNo = new Map<String, Id>(); // 相談員番号 → 相談員マスタ
@@ -63,6 +65,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
             Juj_JigyoCsvCheckController.CheckRequest.class
         );
         Map<String, Object> user = Juj_JigyoCsvCheckController.resolveLoginUser();
+        kaiIdForQuery = (Id) user.get('kaiId');
         List<RegisterResult> results = register(request.jigyoList, (String) user.get('userType'), (String) user.get('sibuCode'));
         return new Map<String, Object>{ 'results' => results };
     }
@@ -134,9 +137,9 @@ public with sharing class Juj_JigyoCsvRegisterController {
             basyoByNo.put(b.JujM_Juji_Basyo_No__c, b);
         }
         if (!sibuCodes.isEmpty()) {
-            for (Account a : querySibus(sibuCodes)) {
+            for (Account a : Juj_JigyoCsvCheckController.querySibus(sibuCodes, kaiIdForQuery)) {
                 if (!sibuIdByCode.containsKey(a.Jims_Sibu_Code__c)) {
-                    sibuIdByCode.put(a.Jims_Sibu_Code__c, a.Id); // 同じ支部コードが複数ある場合は先の 1 件（会の区別は共有設定。C-16）
+                    sibuIdByCode.put(a.Jims_Sibu_Code__c, a.Id); // 取込ユーザの会で絞る。会が分からない場合に同じ支部コードが複数あれば先の 1 件
                 }
             }
         }
@@ -496,6 +499,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
                         Jiss_Kaiin__c = soudanin ? null : person,
                         Jiss_Soudanin_Master__c = soudanin ? person : null,
                         Jiss_Juji_Jigyo_Wariate__c = wariIdByKey.get(ownKey(r, 'jujiNengapi')), // 同じ従事者・従事年月日・時間帯の割当。ない場合は空【要確認 D-25】
+                        Jiss_Oya_Zeirisi_No__c = val(r, 'oyaNo'), // 親税理士番号（12/14：org でテキスト項目に変更。補助開業は入力規則で必須）
                         Jiss_Jimusyo_Hojin__c = hojinKey == null ? null : s.hojinIdByKey.get(hojinKey), // 【要確認 D-23】
                         Jiss_Zeirisi_Kubun__c = api(r, 'zeirisiKubun'), // 1～8（7・8 は相談員。11/24 選択リストに追加。D-59）
                         Jiss_Juji_Jiseki__c = dec(r, 'jujiJiseki'),
@@ -779,20 +783,6 @@ public with sharing class Juj_JigyoCsvRegisterController {
             SELECT Id, JujM_Juji_Basyo_No__c, JujM_Sibu_Code__c, JujM_Kaisi_Jikan__c, JujM_Syuryo_Jikan__c
             FROM Juji_Basyo_Master__c
             WHERE JujM_Juji_Basyo_No__c IN :basyoNos
-        ];
-    }
-
-    /** 支部（従事事業.事務所・法人）：整合性チェック No.21 と同じ条件 */
-    private static List<Account> querySibus(Set<String> sibuCodes) {
-        Date today = Date.today();
-        return [
-            SELECT Id, Jims_Sibu_Code__c
-            FROM Account
-            WHERE Jims_Sibu_Code__c IN :sibuCodes
-                AND Jims_sibu_kubun__c != null
-                AND (Jims_Yuko_Kikan_From__c = null OR Jims_Yuko_Kikan_From__c <= :today)
-                AND (Jims_Yuko_Kikan_To__c = null OR Jims_Yuko_Kikan_To__c >= :today)
-            ORDER BY Jims_Sibu_Code__c, CreatedDate
         ];
     }
 

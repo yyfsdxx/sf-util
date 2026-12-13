@@ -242,7 +242,6 @@ public with sharing class Juj_JigyoCsvCheckController {
     private Set<String> sibuCodes = new Set<String>(); // 事務所・法人にある支部コード
     private Map<String, Juji_Jigyo__c> jigyoByKey = new Map<String, Juji_Jigyo__c>(); // 従事事業No|従事場所マスタ ID|実施年度 → 従事事業
     private Map<String, Id> contactByNo = new Map<String, Id>(); // 登録番号 → 会員
-    private Map<String, String> oyaByKaiinNo = new Map<String, String>(); // 登録番号 → 会員.親税理士登録番号（No.97）
     private Map<String, Id> soudaninByNo = new Map<String, Id>(); // 相談員番号 → 相談員マスタ
     private Map<String, String> kojinHojinBySoudaninNo = new Map<String, String>(); // 相談員番号 → 個人法人区分（No.87）
     private Map<Id, Map<Date, Decimal>> meisaiByJigyo = new Map<Id, Map<Date, Decimal>>(); // 従事事業 → 実施年月日 → 募集人数
@@ -504,7 +503,6 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (!kaiinNos.isEmpty() || !soudaninNos.isEmpty()) {
             for (Contact k : cross.contacts(kaiinNos)) {
                 contactByNo.put(k.Kaii_Toroku_No__c, k.Id);
-                oyaByKaiinNo.put(k.Kaii_Toroku_No__c, k.Kaii_Oya_Zeirisi_Toroku_No__c);
                 personIds.add(k.Id);
             }
             // 懲戒処分等履歴（No.67）：業務停止・業務禁止。会員で紐付け、処理区分レコードタイプでは絞らない
@@ -963,9 +961,6 @@ public with sharing class Juj_JigyoCsvCheckController {
         String oyaNo = val(r, 'oyaNo');
         if (String.isNotBlank(oyaNo) && !contactByNo.containsKey(oyaNo)) {
             add(r, 88, 'SYSTEM-7001', X_OYA_NO);
-        } else if (String.isNotBlank(oyaNo) && person != null && oyaNo != oyaByKaiinNo.get(val(r, 'torokuNo'))) {
-            // No.97 実績の 親税理士番号 は 会員.親税理士登録番号 の数式で、CSV の値は登録されない → 会員の値と一致すること（12/14）
-            add(r, 97, 'WLP029-0036');
         }
         String hojinNo = val(r, 'hojinNo');
         String hojinEdaban = val(r, 'hojinEdaban');
@@ -1353,9 +1348,9 @@ public with sharing class Juj_JigyoCsvCheckController {
             ];
         }
 
-        /** 会員（No.66・86・88・97）：登録番号・親税理士登録番号 */
+        /** 会員（No.66・86・88）：登録番号 */
         List<Contact> contacts(Set<String> kaiinNos) {
-            return [SELECT Id, Kaii_Toroku_No__c, Kaii_Oya_Zeirisi_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :kaiinNos];
+            return [SELECT Id, Kaii_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :kaiinNos];
         }
 
         /** 懲戒処分等履歴（No.67）：業務停止・業務禁止 */
