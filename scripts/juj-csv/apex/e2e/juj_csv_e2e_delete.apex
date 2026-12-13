@@ -17,12 +17,12 @@ for (Integer i = 9881001; i <= 9881099; i++) SODANIN_NOS.add(String.valueOf(i));
 SODANIN_NOS.addAll(new List<String>{ '8810009', '8810019' }); // 旧ルール（7 桁目が 9）で作成した相談員の削除
 List<String> BASYO_NOS = new List<String>();
 for (Integer i = 1; i <= 9; i++) BASYO_NOS.add('C00000000' + i);
-List<String> SIBU_CODES = new List<String>{ '991', '992', '993' };
+List<String> SIBU_CODES = new List<String>{ '971', '972', '973' };
 List<String> HOJIN_NOS = new List<String>();
 List<String> GINKO_CODES = new List<String>();
 for (Integer i = 1; i <= 9; i++) { HOJIN_NOS.add('99000' + i); GINKO_CODES.add('990' + i); }
 // insert で設定した名前
-Set<String> TEST_SIBU_NAMES = new Set<String>{ 'CSVテスト支部991', 'CSVテスト支部992' };
+Set<String> TEST_SIBU_NAMES = new Set<String>{ 'CSVテスト支部971', 'CSVテスト支部972' };
 String TEST_HOJIN_NAME = 'CSVテスト法人';
 Set<String> TEST_BASYO_NAMES = new Set<String>{ 'CSVテスト会場1', 'CSVテスト会場2（時間なし）', 'CSVテスト会場3', 'CSVテスト会場4' };
 Set<String> TEST_SODANIN_NAMES = new Set<String>{ 'CSVテスト 相談員個人', 'CSVテスト 相談員法人' };

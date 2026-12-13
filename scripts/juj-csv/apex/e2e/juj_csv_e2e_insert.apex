@@ -5,7 +5,12 @@
 // 削除：juj_csv_e2e_delete.apex（すべて）、juj_csv_e2e_delete_registered.apex（CSV で登録したデータのみ）
 // ※ キーは下の範囲の値に完全一致するものだけを登録・削除する（前方一致・LIKE は使わない）
 // ※ キーが一致するデータが既にある場合はエラーで中断する。エラーの場合はすべて取り消される
+// ※ 所有者は下の OWNER_ID（空＝実行ユーザ）
 // =====================================================================
+
+// ---------- 所有者 ----------
+// 登録するデータ（所有者のあるオブジェクト：事務所・法人・会員・各マスタ・従事事業・応募 等）の所有者のユーザ ID。空＝実行ユーザ
+String OWNER_ID = '';
 
 // ---------- キーの範囲（make_e2e.py・delete 系と同じ）----------
 String NENDO = '2026';
@@ -20,8 +25,8 @@ for (Integer i = 9881001; i <= 9881099; i++) SODANIN_NOS.add(String.valueOf(i));
 // 従事場所No.：C000000001～C000000009
 List<String> BASYO_NOS = new List<String>();
 for (Integer i = 1; i <= 9; i++) BASYO_NOS.add('C00000000' + i);
-// 支部コード：991～993（993 は事務所・法人を作らない：No.21 用）
-List<String> SIBU_CODES = new List<String>{ '991', '992', '993' };
+// 支部コード：971～973（973 は事務所・法人を作らない：No.21 用）
+List<String> SIBU_CODES = new List<String>{ '971', '972', '973' };
 // 法人番号：990001～990009、銀行コード：9901～9909
 List<String> HOJIN_NOS = new List<String>();
 List<String> GINKO_CODES = new List<String>();
@@ -33,8 +38,16 @@ for (Juji_Jigyo__c r : [SELECT Juji_Juji_Jigyo_No__c FROM Juji_Jigyo__c WHERE Ju
 for (Contact r : [SELECT Kaii_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :KAIIN_NOS]) existing.add('会員 ' + r.Kaii_Toroku_No__c);
 for (Soudanin_Master__c r : [SELECT SouM_Sodanin_No__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :SODANIN_NOS]) existing.add('相談員 ' + r.SouM_Sodanin_No__c);
 for (Juji_Basyo_Master__c r : [SELECT JujM_Juji_Basyo_No__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :BASYO_NOS]) existing.add('従事場所 ' + r.JujM_Juji_Basyo_No__c);
-for (Account r : [SELECT Name FROM Account WHERE Jims_Sibu_Code__c IN :SIBU_CODES OR Jims_Hojin_No__c IN :HOJIN_NOS]) existing.add('事務所・法人 ' + r.Name);
+// 事務所・法人は名前とコードで判定（支部コードは会ごとのため、他の会・他のテストデータに同じ支部コードがあるのは正常）
+Set<String> TEST_ACCOUNT_NAMES = new Set<String>{ 'CSVテスト支部971', 'CSVテスト支部972', 'CSVテスト法人' };
+for (Account r : [SELECT Name FROM Account WHERE Name IN :TEST_ACCOUNT_NAMES AND (Jims_Sibu_Code__c IN :SIBU_CODES OR Jims_Hojin_No__c IN :HOJIN_NOS)]) existing.add('事務所・法人 ' + r.Name);
 for (Ginko_Master__c r : [SELECT GinM_Ginko_Code__c FROM Ginko_Master__c WHERE GinM_Ginko_Code__c IN :GINKO_CODES]) existing.add('銀行 ' + r.GinM_Ginko_Code__c);
+// 同じ支部コード・法人番号の他のデータ（中断はしない）。システム管理者は全件参照できるため、No.21（支部の存在）・No.89（法人）・
+// 登録の 事務所・法人 がそちらに当たることがある → 該当がある場合は 3 スクリプト・make_e2e.py のコードを変更する
+for (Account r : [SELECT Name, Jims_Sibu_Code__c, Jims_Hojin_No__c FROM Account
+                  WHERE (Jims_Sibu_Code__c IN :SIBU_CODES OR Jims_Hojin_No__c IN :HOJIN_NOS) AND Name NOT IN :TEST_ACCOUNT_NAMES]) {
+    System.debug('#WARN# 同じコードの他の 事務所・法人：' + r.Name + '（支部コード ' + r.Jims_Sibu_Code__c + '・法人番号 ' + r.Jims_Hojin_No__c + '）');
+}
 if (!existing.isEmpty()) {
     throw new IllegalArgumentException('キーが一致するデータが既にあります：' + String.join(existing, '、')
         + '。テストデータの場合は juj_csv_e2e_delete.apex で削除してから実行してください。他のデータの場合は 3 スクリプト・make_e2e.py のキーの範囲を変更してください。');
@@ -45,18 +58,18 @@ Time t1200 = Time.newInstance(12, 0, 0, 0);
 Time t1300 = Time.newInstance(13, 0, 0, 0);
 Time t1700 = Time.newInstance(17, 0, 0, 0);
 
-// ---------- 1. 事務所・法人（支部 991・992、法人 990001-001）----------
-Account sibu1 = new Account(Name = 'CSVテスト支部991', Jims_Sibu_Code__c = '991', Jims_Sibu_Name__c = 'CSVテスト支部A', Jims_sibu_kubun__c = '2:支部');
-Account sibu2 = new Account(Name = 'CSVテスト支部992', Jims_Sibu_Code__c = '992', Jims_Sibu_Name__c = 'CSVテスト支部B', Jims_sibu_kubun__c = '2:支部');
+// ---------- 1. 事務所・法人（支部 971・972、法人 990001-001）----------
+Account sibu1 = new Account(Name = 'CSVテスト支部971', Jims_Sibu_Code__c = '971', Jims_Sibu_Name__c = 'CSVテスト支部A', Jims_sibu_kubun__c = '2');
+Account sibu2 = new Account(Name = 'CSVテスト支部972', Jims_Sibu_Code__c = '972', Jims_Sibu_Name__c = 'CSVテスト支部B', Jims_sibu_kubun__c = '2');
 Account hojin = new Account(Name = 'CSVテスト法人', Jims_Hojin_No__c = '990001', Jims_Hojin_No_Edaban__c = '001');
 insert new List<Account>{ sibu1, sibu2, hojin };
 
 // ---------- 2. 従事場所マスタ ----------
-// C1：支部 991・9:00～17:00、C2：支部 991・時間なし（No.40）、C3：支部 992（No.23）、C4：支部 993（No.21）
-Juji_Basyo_Master__c c1 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000001', JujM_Juji_Basyo_Name__c = 'CSVテスト会場1', JujM_Sibu_Code__c = '991', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
-Juji_Basyo_Master__c c2 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000002', JujM_Juji_Basyo_Name__c = 'CSVテスト会場2（時間なし）', JujM_Sibu_Code__c = '991');
-Juji_Basyo_Master__c c3 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000003', JujM_Juji_Basyo_Name__c = 'CSVテスト会場3', JujM_Sibu_Code__c = '992', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
-Juji_Basyo_Master__c c4 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000004', JujM_Juji_Basyo_Name__c = 'CSVテスト会場4', JujM_Sibu_Code__c = '993', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
+// C1：支部 971・9:00～17:00、C2：支部 971・時間なし（No.40）、C3：支部 972（No.23）、C4：支部 973（No.21）
+Juji_Basyo_Master__c c1 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000001', JujM_Juji_Basyo_Name__c = 'CSVテスト会場1', JujM_Sibu_Code__c = '971', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
+Juji_Basyo_Master__c c2 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000002', JujM_Juji_Basyo_Name__c = 'CSVテスト会場2（時間なし）', JujM_Sibu_Code__c = '971');
+Juji_Basyo_Master__c c3 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000003', JujM_Juji_Basyo_Name__c = 'CSVテスト会場3', JujM_Sibu_Code__c = '972', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
+Juji_Basyo_Master__c c4 = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = 'C000000004', JujM_Juji_Basyo_Name__c = 'CSVテスト会場4', JujM_Sibu_Code__c = '973', JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700');
 insert new List<Juji_Basyo_Master__c>{ c1, c2, c3, c4 };
 
 // ---------- 3. 会員 8810001～8810008、相談員 9881001（個人）・9881002（法人）----------
@@ -84,7 +97,7 @@ Ginko_Master__c ginko = new Ginko_Master__c(Name = 'CSVテスト銀行', GinM_Gi
 insert ginko;
 insert new Ginko_Siten_Master__c(Name = 'CSVテスト支店', GiSM_Ginko_Code__c = '9901', GiSM_Siten_Code__c = '991', GiSM_Siten_Name__c = 'CSVテスト支店', GiSM_Ginko_Master__c = ginko.Id);
 
-// ---------- 6. 従事事業 9980001～9980005（従事場所 C1・支部 991）----------
+// ---------- 6. 従事事業 9980001～9980005（従事場所 C1・支部 971）----------
 // 9980001：基本（明細・応募・割当・実績あり）、9980002：他の事業（同じ日の重複用）、9980003：一括割当中、
 // 9980004：曜日・希望日数・スキル 必須、9980005：従事可能日 必須・スキル等 禁止
 Map<String, Juji_Jigyo__c> jigyo = new Map<String, Juji_Jigyo__c>();
@@ -165,5 +178,32 @@ insert new List<Juji_Jigyo_Jisseki__c>{
     new Juji_Jigyo_Jisseki__c(Jiss_Juji_Jigyo__c = x2Id, Jiss_Kaiin__c = kaiin.get('8810007').Id, Jiss_Juji_Nengapi__c = Date.newInstance(2026, 11, 6),
         Jiss_Kaisi_Jikoku__c = t0900, Jiss_Syuryo_Jikoku__c = t1700, Jiss_Juji_Jiseki__c = 1)
 };
+
+// ---------- 11. 所有者（OWNER_ID を指定した場合のみ。所有者のないオブジェクト（主従の子）は親に従う）----------
+if (String.isNotBlank(OWNER_ID)) {
+    List<SObject> owned = new List<SObject>();
+    owned.addAll(new List<Account>{ sibu1, sibu2, hojin });
+    owned.addAll(new List<Juji_Basyo_Master__c>{ c1, c2, c3, c4 });
+    owned.addAll(kaiin.values());
+    owned.addAll([SELECT Id FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN ('9881001', '9881002')]);
+    owned.addAll([SELECT Id FROM Tyokai_Syobun_Rireki__c WHERE Chok_Kaiin__c = :kaiin.get('8810005').Id]);
+    owned.add(ginko);
+    owned.addAll([SELECT Id FROM Ginko_Siten_Master__c WHERE GiSM_Ginko_Master__c = :ginko.Id]);
+    owned.addAll(jigyo.values());
+    owned.add(oubo);
+    List<SObject> targets = new List<SObject>();
+    for (SObject r : owned) {
+        if (r.getSObjectType().getDescribe().fields.getMap().containsKey('ownerid')) {
+            SObject t = r.getSObjectType().newSObject(r.Id);
+            t.put('OwnerId', OWNER_ID);
+            targets.add(t);
+        }
+    }
+    Database.DMLOptions ownerDup = new Database.DMLOptions();
+    ownerDup.DuplicateRuleHeader.allowSave = true;
+    ownerDup.OptAllOrNone = true;
+    Database.update(targets, ownerDup);
+    System.debug('所有者を変更しました：' + targets.size() + ' 件 → ' + OWNER_ID);
+}
 
 System.debug('登録しました：事務所・法人 3、従事場所 4、会員 8、相談員 2、懲戒 1、銀行 1・支店 1、従事事業 5、明細 7、応募 1、応募明細 1、割当 3、実績 2');

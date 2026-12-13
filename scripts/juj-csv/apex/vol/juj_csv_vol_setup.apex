@@ -21,7 +21,7 @@ String GINKO_NAME = 'CSV件数測定銀行';
 List<Account> sibus = [SELECT Id, Name FROM Account WHERE Jims_Sibu_Code__c = '981'];
 Account sibu;
 if (sibus.isEmpty()) {
-    sibu = new Account(Name = SIBU_NAME, Jims_Sibu_Code__c = '981', Jims_Sibu_Name__c = SIBU_NAME, Jims_sibu_kubun__c = '2:支部');
+    sibu = new Account(Name = SIBU_NAME, Jims_Sibu_Code__c = '981', Jims_Sibu_Name__c = SIBU_NAME, Jims_sibu_kubun__c = '2');
     insert sibu;
 } else if (sibus.size() == 1 && sibus[0].Name == SIBU_NAME) {
     sibu = sibus[0];
