@@ -1,7 +1,7 @@
 // =====================================================================
 // 従事事業CSV登録 結合テスト（e2e）用の既存データ 登録スクリプト
-// 実行：sf apex run --file scripts/apex/juj_csv_e2e_insert.apex --target-org <alias>
-// CSV：scripts/csv-testdata/make_e2e.py（out/e2e_ok・e2e_ng、期待結果は out/expected_e2e.md）
+// 実行：sf apex run --file scripts/juj-csv/apex/e2e/juj_csv_e2e_insert.apex --target-org <alias>
+// CSV：scripts/juj-csv/tools/make_e2e.py（scripts/juj-csv/data/e2e_ok・e2e_ng、期待結果は data/expected_e2e.md）
 // 削除：juj_csv_e2e_delete.apex（すべて）、juj_csv_e2e_delete_registered.apex（CSV で登録したデータのみ）
 // ※ キーは下の範囲の値に完全一致するものだけを登録・削除する（前方一致・LIKE は使わない）
 // ※ キーが一致するデータが既にある場合はエラーで中断する。エラーの場合はすべて取り消される

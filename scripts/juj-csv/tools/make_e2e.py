@@ -3,7 +3,7 @@
 従事事業CSV登録 結合テスト（org で取込・登録まで）用の CSV 作成ツール
   python3 make_e2e.py [出力フォルダ（省略時は ./out）]
 
-前提：org に scripts/apex/juj_csv_e2e_insert.apex で既存データを登録しておく（キーの範囲は README・本ファイルの KEYS と同じ）
+前提：org に scripts/juj-csv/apex/e2e/juj_csv_e2e_insert.apex で既存データを登録しておく（キーの範囲は README・本ファイルの KEYS と同じ）
 出力（Shift_JIS・CRLF・見出し行あり。列は make_testdata.py と同じ）
   e2e_ok/   全件 OK → 登録まで成功する（新しい事業 1 件＋既存の事業への追加）
   e2e_ng/   整合性チェックのエラー（1 行＝1 ケース。何も登録されない）
@@ -83,7 +83,7 @@ OK_EXPECTED = """## e2e_ok（登録まで成功）
 - 画面：「登録しました。（従事事業 2 件）」、画面は初期表示に戻る
 - 9980011（新しい事業）：従事事業 1、明細 2（11/10 の実施時間帯明細 `[{"startTime":"09:00","endTime":"12:00","count":2},{"startTime":"13:00","endTime":"17:00","count":1}]`・開始 9:00・終了 17:00、11/11 は従事場所マスタの 9:00～17:00・人数 2）、応募 2（9881001 は相談員マスタ）、応募明細 2、割当 2（8810003 は実績ありのため従事フラグ 1）、実績 4（9881002（法人の相談員）の税理士区分は 8（非会員法人）、8810008 の事務所・法人は 法人番号 990001-001、振込額は計算値）
 - 9980001（既存の事業に追加）：明細 11/12、応募 8810008（受付番号 2）、応募明細・割当 8810008 11/12、実績 8810001 11/04（従事事業割当＝既存の割当）。既存の割当 8810001 11/04 の従事フラグが 0 → 1
-- 取り込んだデータの削除：scripts/apex/juj_csv_e2e_delete_registered.apex（既存データは残す。割当の従事フラグも戻す）
+- 取り込んだデータの削除：scripts/juj-csv/apex/e2e/juj_csv_e2e_delete_registered.apex（既存データは残す。割当の従事フラグも戻す）
 """
 
 # ---------- e2e_ng：整合性チェックのエラー（1 行＝1 ケース）----------
@@ -170,7 +170,7 @@ def main(out_dir):
     total = sum(len(c) for _k, _r, _d, c in NG_CASES)
     with open(os.path.join(out_dir, 'expected_e2e.md'), 'w', encoding='utf-8') as f:
         f.write('# 結合テスト（e2e）の期待結果\n\n'
-                '> 前提：scripts/apex/juj_csv_e2e_insert.apex で既存データを登録済み。取込ユーザ：システム管理者（事務局ユーザ）。'
+                '> 前提：scripts/juj-csv/apex/e2e/juj_csv_e2e_insert.apex で既存データを登録済み。取込ユーザ：システム管理者（事務局ユーザ）。'
                 '6 ファイルすべてチェックありで取り込む。行番号は見出し行を 1 行目とする\n\n'
                 + OK_EXPECTED +
                 f'\n## e2e_ng（整合性チェックのエラー。何も登録されない）\n\n'
@@ -180,4 +180,4 @@ def main(out_dir):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'))
+    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data'))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 単体テスト仕様書「48」のケースごとのデータを作成する（ok・e2e_ok・件数測定データを元に、ケースに必要な部分だけ変更）
-  python3 make_cases.py [出力フォルダ]      （既定：out/cases）
+  python3 make_cases.py [出力フォルダ]      （既定：../data/cases）
 出力
   小さいデータ：cases/<ケースNo.>/（取り込むファイルのみ。ほかのファイルは「48-2」の指定どおり ok・e2e_ok 等を使う）
   件数上限・大量データ：cases/<ケースNo.>.zip（6 ファイル。org のデータは不要。7-6 のみ juj_csv_vol_setup.apex が必要）
@@ -155,4 +155,4 @@ def main(out):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out', 'cases'))
+    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'cases'))

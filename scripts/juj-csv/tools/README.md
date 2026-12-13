@@ -1,7 +1,7 @@
 # 従事事業CSV登録 テストデータ
 
 - 作り直し：make_testdata.html をブラウザ（Chrome・Edge）で開き「フォルダに作成」→ 選んだフォルダの下に testdata/ok・ng・file_ng を作成（1 ファイルずつのダウンロードも可。ネット接続・Python 不要）
-  - Python がある場合は `python3 make_testdata.py`（out/ に出力。内容は html と同じ）
+  - Python がある場合は `python3 make_testdata.py`（../data/ に出力。内容は html と同じ）
 - ok：全件 OK（2 事業）。ファイル内チェックはエラーなし → 事業単位の整理のログ（事業数 2）まで進む
 - ng：ファイル内チェックのエラー 81 ケース（1 行＝1 ケース）。期待結果は expected_ng.md
 - file_ng：ファイル単位のエラー（画面に表示）
@@ -12,9 +12,9 @@
 
 - キーの範囲（すべて完全一致で登録・削除。LIKE は使わない）：従事事業No. 9980001～9980099（9980001～9980005：既存、9980011～：CSV）、登録番号 会員 8810001～8810099・相談員 9881001～9881099（相談員は 9 で始まる 7 桁。12/01 変更。旧ルールで作った相談員 8810009・8810019 は e2e_delete で削除）、従事場所No. C000000001～C000000009、支部コード 991～993、法人番号 990001～990009、銀行コード 9901～9909
 - 手順
-  1. 既存データを登録：`sf apex run --file scripts/apex/juj_csv_e2e_insert.apex --target-org <alias>`（キーが一致するデータがあれば中断）
+  1. 既存データを登録：`sf apex run --file scripts/juj-csv/apex/e2e/juj_csv_e2e_insert.apex --target-org <alias>`（キーが一致するデータがあれば中断）
   2. CSV を作成：make_e2e_volume.html をブラウザで開き「結合テスト（e2e）」の「フォルダに作成」（Python がある場合は `python3 make_e2e.py`。作成済みのものもコミット済み）
-  3. システム管理者で画面から取込：e2e_ng → エラー 53 件・何も登録されない。e2e_ok → 登録まで成功。期待結果は out/expected_e2e.md
+  3. システム管理者で画面から取込：e2e_ng → エラー 53 件・何も登録されない。e2e_ok → 登録まで成功。期待結果は ../data/expected_e2e.md
   4. e2e_ok をもう一度取り込む場合：`juj_csv_e2e_delete_registered.apex`（CSV で登録したデータだけ削除し、既存の割当の従事フラグを 0 に戻す）
   5. 後片付け：`juj_csv_e2e_delete.apex`（既存データ・登録データ・マスタをすべて削除）
 - 対象外：支部ユーザのチェック（No.26・27）は支部ユーザでの取込が必要。登録時の DML エラー（事業単位のロールバック）は CSV では起こしにくいため Apex テスト（Juj_JigyoCsvRegisterControllerTest）で確認
@@ -30,14 +30,14 @@
 - 削除は キーの完全一致（LIKE は使わない）に加えて、setup・insert で設定した名前が一致するテスト用の支部・従事場所・銀行に属するものに限る（同じキーの他のデータは消さない）
 - キー（完全一致。LIKE は使わない）：従事事業No. 9970001～9979999、登録番号 8830000～8849999（末尾 9 を除く）、支部コード 981、従事場所No. C000000081、銀行コード 9801・支店コード 981
 - 手順（Apex は 1 回に CHUNK 件ずつ処理するため「REMAINING=0」まで繰り返す。`vol_loop.sh`／`vol_loop.ps1` で自動）
-  1. マスタ・会員：`bash scripts/csv-testdata/vol_loop.sh <alias> scripts/apex/juj_csv_vol_setup.apex`（MEMBERS は既定 500＝vol_S 分。M は 2,500、L は 7,750 に変えて再実行すると不足分だけ追加される）
+  1. マスタ・会員：`bash scripts/juj-csv/tools/vol_loop.sh <alias> scripts/juj-csv/apex/vol/juj_csv_vol_setup.apex`（MEMBERS は既定 500＝vol_S 分。M は 2,500、L は 7,750 に変えて再実行すると不足分だけ追加される）
   2. 画面から vol_S → vol_M → vol_L の順に取込み、時間（ファイル選択～完了メッセージ）を計る
-  3. 次の取込の前に：`vol_loop.sh <alias> scripts/apex/juj_csv_vol_delete_registered.apex`（登録したデータのみ削除。会員・マスタは残す）
-  4. 後片付け：`vol_loop.sh <alias> scripts/apex/juj_csv_vol_delete_all.apex`
+  3. 次の取込の前に：`vol_loop.sh <alias> scripts/juj-csv/apex/vol/juj_csv_vol_delete_registered.apex`（登録したデータのみ削除。会員・マスタは残す）
+  4. 後片付け：`vol_loop.sh <alias> scripts/juj-csv/apex/vol/juj_csv_vol_delete_all.apex`
 
 ## 単体テストのケース別データ（「48」「48-2」）
 
-- `python3 make_cases.py` → `out/cases/`（ok・e2e_ok・件数測定データを元に、ケースに必要な部分だけ変更。一覧は `out/cases/README.md`）
+- `python3 make_cases.py` → `../data/cases/`（ok・e2e_ok・件数測定データを元に、ケースに必要な部分だけ変更。一覧は `../data/cases/README.md`）
 - 小さいデータはフォルダ（取り込むファイルのみ）、件数上限・大量データは zip（2-8・2-9-1・2-9-2・2-10・2-11・2-12・7-6）
-- 4-11 の前提：`scripts/apex/juj_csv_case_4-11.apex`（8810005 の懲戒処分の期間を変更）
+- 4-11 の前提：`scripts/juj-csv/apex/e2e/juj_csv_case_4-11.apex`（8810005 の懲戒処分の期間を変更）
 - ケースごとの前提スクリプト・取り込むファイル・後片付けは luz `docs/juji-oubo/48-2`

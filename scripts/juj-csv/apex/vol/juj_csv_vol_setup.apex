@@ -1,9 +1,9 @@
 // =====================================================================
 // 従事事業CSV登録 件数（性能）測定用のマスタ・会員 登録スクリプト
 // 実行：繰り返し実行する（1 回に CHUNK 件ずつ会員を登録。「REMAINING=0」が出るまで）
-//   bash scripts/csv-testdata/vol_loop.sh <alias> scripts/apex/juj_csv_vol_setup.apex
-//   PowerShell：scripts/csv-testdata/vol_loop.ps1 -Org <alias> -File scripts/apex/juj_csv_vol_setup.apex
-// CSV：scripts/csv-testdata/make_volume.py（out/vol_S・M・L.zip。必要な会員数は summary.md）
+//   bash scripts/juj-csv/tools/vol_loop.sh <alias> scripts/juj-csv/apex/vol/juj_csv_vol_setup.apex
+//   PowerShell：scripts/juj-csv/tools/vol_loop.ps1 -Org <alias> -File scripts/juj-csv/apex/vol/juj_csv_vol_setup.apex
+// CSV：scripts/juj-csv/tools/make_volume.py（scripts/juj-csv/data/vol_S・M・L.zip。必要な会員数は summary.md）
 // 削除：juj_csv_vol_delete_registered.apex（CSV で登録したデータのみ）、juj_csv_vol_delete_all.apex（すべて）
 // キー（完全一致。LIKE は使わない）：登録番号 8830000～8849999（末尾 9 を除く）、支部コード 981、
 //   従事場所No. C000000081、銀行コード 9801・支店コード 981。キーが一致する他のデータがある場合は中断する

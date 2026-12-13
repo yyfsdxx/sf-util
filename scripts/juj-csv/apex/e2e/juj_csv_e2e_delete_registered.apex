@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業CSV登録 結合テスト（e2e）用データ 削除スクリプト（CSV で登録したデータのみ）
-// 実行：sf apex run --file scripts/apex/juj_csv_e2e_delete_registered.apex --target-org <alias>
+// 実行：sf apex run --file scripts/juj-csv/apex/e2e/juj_csv_e2e_delete_registered.apex --target-org <alias>
 // 既存データ（juj_csv_e2e_insert.apex）は残し、取込前の状態に戻す。e2e_ok を繰り返し取り込むときに使う
 //   ・従事事業No. 9980011～9980099：事業ごと削除（明細・応募・応募明細・割当・実績を含む）
 //   ・従事事業No. 9980001～9980005：insert で登録していない明細・応募・応募明細・割当・実績を削除

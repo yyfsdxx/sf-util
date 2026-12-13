@@ -2,9 +2,9 @@
 """
 従事事業CSV登録 件数（性能）測定用の CSV 作成ツール
   python3 make_volume.py [--jigyo N] [--days D] [--per-day P] [--days-per-person K] [--extra-kano E] [--slots T] [--name 名前] [出力フォルダ]
-  python3 make_volume.py --preset S|M|L|1J3000|1J6000|300J10|10J6000|20J6000|ALL [--slots T]      （下の PRESETS。出力：out/vol_<名前>/。T が 2 以上は 名前_T<T>）
+  python3 make_volume.py --preset S|M|L|1J3000|1J6000|300J10|10J6000|20J6000|ALL [--slots T]      （下の PRESETS。出力：../data/vol_<名前>/。T が 2 以上は 名前_T<T>）
 
-前提：org に scripts/apex/juj_csv_vol_setup.apex でマスタ・会員を登録しておく（会員数は出力の「必要な会員数」以上）
+前提：org に scripts/juj-csv/apex/vol/juj_csv_vol_setup.apex でマスタ・会員を登録しておく（会員数は出力の「必要な会員数」以上）
 データの形（すべて新しい事業。整合性チェックのエラーなし → 登録まで成功する）
   従事事業：N 件（従事場所 C000000081・支部 981 で共通、従事事業No. 9970001～）
   明細    ：事業ごとに D 日（2026/12/01 から連続）、募集人数 P、9:00～17:00
@@ -125,7 +125,7 @@ def write(out_dir, name, params, t=1):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('out', nargs='?', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'))
+    ap.add_argument('out', nargs='?', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data'))
     ap.add_argument('--preset', choices=list(PRESETS) + ['ALL'])
     ap.add_argument('--jigyo', type=int, default=20)
     ap.add_argument('--days', type=int, default=15)

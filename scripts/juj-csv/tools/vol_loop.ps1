@@ -1,5 +1,5 @@
 # 件数測定用の Apex スクリプトを「REMAINING=0」が出るまで繰り返し実行する
-#   .\scripts\csv-testdata\vol_loop.ps1 -Org <alias> -File scripts\apex\juj_csv_vol_setup.apex
+#   .\scripts\juj-csv\tools\vol_loop.ps1 -Org <alias> -File scripts\juj-csv\apex\vol\juj_csv_vol_setup.apex
 param([Parameter(Mandatory)][string]$Org, [Parameter(Mandatory)][string]$File, [int]$Max = 100)
 for ($i = 1; $i -le $Max; $i++) {
     $out = (sf apex run --file $File --target-org $Org 2>&1 | Out-String)

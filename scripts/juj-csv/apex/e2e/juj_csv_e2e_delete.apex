@@ -1,6 +1,6 @@
 // =====================================================================
 // 従事事業CSV登録 結合テスト（e2e）用データ 削除スクリプト（すべて）
-// 実行：sf apex run --file scripts/apex/juj_csv_e2e_delete.apex --target-org <alias>
+// 実行：sf apex run --file scripts/juj-csv/apex/e2e/juj_csv_e2e_delete.apex --target-org <alias>
 // 対象：juj_csv_e2e_insert.apex で登録した既存データ ＋ CSV で登録したデータ
 // ※ キーは下の範囲の値に完全一致するものだけを削除する（前方一致・LIKE は使わない）
 // ※ 誤削除の防止：キーに加えて、insert で設定した名前（完全一致）・テスト用の支部・従事場所に属するものに限る
