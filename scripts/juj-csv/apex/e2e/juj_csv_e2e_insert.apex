@@ -195,10 +195,10 @@ insert new List<Juji_Jigyo_Wariate__c>{
 insert new List<Juji_Jigyo_Jisseki__c>{
     // 9980001：8810002 11/05 13:00～17:00（No.74・91）
     new Juji_Jigyo_Jisseki__c(Jiss_Juji_Jigyo__c = x1Id, Jiss_Kaiin__c = kaiin.get('8810002').Id, Jiss_Juji_Nengapi__c = Date.newInstance(2026, 11, 5),
-        Jiss_Kaisi_Jikoku__c = t1300, Jiss_Syuryo_Jikoku__c = t1700, Jiss_Juji_Jiseki__c = 1),
+        Jiss_Kaisi_Jikoku__c = t1300, Jiss_Syuryo_Jikoku__c = t1700, Jiss_Juji_Jiseki__c = 1, Jiss_Zeirisi_Kubun__c = '1'),
     // 9980002：8810007 11/06（No.71・93）
     new Juji_Jigyo_Jisseki__c(Jiss_Juji_Jigyo__c = x2Id, Jiss_Kaiin__c = kaiin.get('8810007').Id, Jiss_Juji_Nengapi__c = Date.newInstance(2026, 11, 6),
-        Jiss_Kaisi_Jikoku__c = t0900, Jiss_Syuryo_Jikoku__c = t1700, Jiss_Juji_Jiseki__c = 1)
+        Jiss_Kaisi_Jikoku__c = t0900, Jiss_Syuryo_Jikoku__c = t1700, Jiss_Juji_Jiseki__c = 1, Jiss_Zeirisi_Kubun__c = '1')
 };
 
 // ---------- 11. 所有者（OWNER_ID を指定した場合のみ。所有者のないオブジェクト（主従の子）は親に従う）----------
