@@ -100,6 +100,8 @@ for (Integer i = 1; i <= 8; i++) {
     String no = '881000' + i;
     kaiin.put(no, new Contact(Kaii_Toroku_No__c = no, LastName = 'CSVテスト 会員' + i, AccountId = sibu1.Id, Kaii_Sibu__c = sibu1.Id));
 }
+// 8810004 は補助開業（親税理士＝8810001）。実績の 親税理士番号 は 会員.親税理士登録番号 の数式で、実績の入力規則（補助開業は親税理士番号が必須）に使われる
+kaiin.get('8810004').Kaii_Oya_Zeirisi_Toroku_No__c = '8810001';
 Database.DMLOptions allowDup = new Database.DMLOptions();
 allowDup.DuplicateRuleHeader.allowSave = true; // 重複ルールの警告を無視して登録する
 allowDup.OptAllOrNone = true;

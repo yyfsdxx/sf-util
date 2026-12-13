@@ -26,7 +26,7 @@ private class Juj_JigyoCsvCheckControllerTest {
 
     @TestSetup
     static void setup() {
-        Account shibu = new Account(Name = 'テスト支部', Jims_Sibu_Code__c = SIBU_CODE, Jims_Sibu_Name__c = 'テスト支部', Jims_sibu_kubun__c = '2:支部');
+        Account shibu = new Account(Name = 'テスト支部', Jims_Sibu_Code__c = SIBU_CODE, Jims_Sibu_Name__c = 'テスト支部', Jims_sibu_kubun__c = '2');
         insert shibu;
         Juji_Basyo_Master__c basyo = new Juji_Basyo_Master__c(
             JujM_Juji_Basyo_No__c = BASYO_NO,
@@ -297,9 +297,9 @@ private class Juj_JigyoCsvCheckControllerTest {
     static void check_sibuKubunAndYukoKikan() {
         insert new List<Account>{
             new Account(Name = 'テスト事務所', Jims_Sibu_Code__c = '201'), // 支部区分なし
-            new Account(Name = '廃止支部', Jims_Sibu_Code__c = '202', Jims_sibu_kubun__c = '2:支部', Jims_Yuko_Kikan_To__c = Date.today().addDays(-1)),
-            new Account(Name = '未来の支部', Jims_Sibu_Code__c = '203', Jims_sibu_kubun__c = '2:支部', Jims_Yuko_Kikan_From__c = Date.today().addDays(1)),
-            new Account(Name = '有効な支部', Jims_Sibu_Code__c = '204', Jims_sibu_kubun__c = '2:支部', Jims_Yuko_Kikan_From__c = Date.today(), Jims_Yuko_Kikan_To__c = Date.today())
+            new Account(Name = '廃止支部', Jims_Sibu_Code__c = '202', Jims_sibu_kubun__c = '2', Jims_Yuko_Kikan_To__c = Date.today().addDays(-1)),
+            new Account(Name = '未来の支部', Jims_Sibu_Code__c = '203', Jims_sibu_kubun__c = '2', Jims_Yuko_Kikan_From__c = Date.today().addDays(1)),
+            new Account(Name = '有効な支部', Jims_Sibu_Code__c = '204', Jims_sibu_kubun__c = '2', Jims_Yuko_Kikan_From__c = Date.today(), Jims_Yuko_Kikan_To__c = Date.today())
         };
         // 行番号 2～5 ＝ 支部コード 201～204
         List<Juj_JigyoCsvCheckController.JigyoData> jigyoList = new List<Juj_JigyoCsvCheckController.JigyoData>();
@@ -322,13 +322,29 @@ private class Juj_JigyoCsvCheckControllerTest {
     // 取込ユーザの会：支部は 所属税理士会、本会は自身、Account なしは null
     @IsTest
     static void resolveKaiId() {
-        Account kai = new Account(Name = 'A税理士会', Jims_sibu_kubun__c = '0:本会');
+        Account kai = new Account(Name = 'A税理士会', Jims_sibu_kubun__c = '0');
         insert kai;
-        Account shibu = new Account(Name = 'A支部', Jims_sibu_kubun__c = '2:支部', Jims_Shozoku_Zerisikai__c = kai.Id);
+        Account shibu = new Account(Name = 'A支部', Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kai.Id);
         insert shibu;
         Assert.areEqual(kai.Id, Juj_JigyoCsvCheckController.resolveKaiId(shibu.Id), '支部ユーザ');
         Assert.areEqual(kai.Id, Juj_JigyoCsvCheckController.resolveKaiId(kai.Id), '本会ユーザ');
         Assert.isNull(Juj_JigyoCsvCheckController.resolveKaiId(null), 'Account なし');
+    }
+
+    // 支部コードで 事務所・法人 を検索するとき、取込ユーザの会（本会自身・所属税理士会がその会）に絞る（支部コードは会ごとの番号）
+    @IsTest
+    static void querySibus_kai() {
+        Account kaiA = new Account(Name = 'A税理士会', Jims_Sibu_Code__c = '000', Jims_sibu_kubun__c = '0');
+        Account kaiB = new Account(Name = 'B税理士会', Jims_Sibu_Code__c = '000', Jims_sibu_kubun__c = '0');
+        insert new List<Account>{ kaiA, kaiB };
+        Account sibuA = new Account(Name = 'A支部', Jims_Sibu_Code__c = '301', Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kaiA.Id);
+        Account sibuB = new Account(Name = 'B支部', Jims_Sibu_Code__c = '301', Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kaiB.Id);
+        insert new List<Account>{ sibuA, sibuB };
+        Set<String> codes = new Set<String>{ '000', '301' };
+
+        Set<Id> ids = new Map<Id, Account>(Juj_JigyoCsvCheckController.querySibus(codes, kaiA.Id)).keySet();
+        Assert.areEqual(new Set<Id>{ kaiA.Id, sibuA.Id }, ids, 'A の会：本会自身と A の支部のみ');
+        Assert.areEqual(4, Juj_JigyoCsvCheckController.querySibus(codes, null).size(), '会が分からない場合は絞らない');
     }
 
     private static Set<String> toKeys(List<Juj_JigyoCsvCheckController.CheckError> errors) {
@@ -505,6 +521,28 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('jisseki:2:92'), '実績 同じ日の明細なし');
         Assert.isTrue(result.contains('jisseki:3:94'), '実績 他の事業の割当あり');
         Assert.isFalse(result.contains('jisseki:3:88'), '親税理士番号あり');
+    }
+
+    // 親税理士番号の一致（No.97）：CSV の親税理士番号 と 会員.親税理士登録番号（実績の親税理士番号の数式の参照元）
+    @IsTest
+    static void check_oyaNo() {
+        Account shibu = [SELECT Id FROM Account WHERE Jims_Sibu_Code__c = :SIBU_CODE LIMIT 1];
+        insert new Contact(Kaii_Toroku_No__c = '2345678', LastName = 'テスト 補助', AccountId = shibu.Id, Kaii_Oya_Zeirisi_Toroku_No__c = MEMBER_NO);
+        Set<String> result = check(
+            NEW_JIGYO_NO,
+            new List<Juj_JigyoCsvCheckController.RowData>{
+                row('jisseki', 2, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => '2345678', 'jujiNengapi' => DAY1, 'oyaNo' => MEMBER_NO }),
+                row('jisseki', 3, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => '2345678', 'jujiNengapi' => DAY2, 'oyaNo' => '2345678' }),
+                row('jisseki', 4, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'oyaNo' => '2345678' }),
+                row('jisseki', 5, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => '2345678', 'jujiNengapi' => DAY3, 'oyaNo' => WRONG_NO })
+            },
+            USER_JIMUKYOKU
+        );
+        Assert.isFalse(result.contains('jisseki:2:97'), '会員の親税理士登録番号と一致');
+        Assert.isTrue(result.contains('jisseki:3:97'), '会員の親税理士登録番号と不一致');
+        Assert.isTrue(result.contains('jisseki:4:97'), '会員の親税理士登録番号が空');
+        Assert.isTrue(result.contains('jisseki:5:88'), '親税理士番号の会員なし');
+        Assert.isFalse(result.contains('jisseki:5:97'), '親税理士番号の会員がない場合は No.88 のみ');
     }
 
     // 事業の行が複数のリクエストに分かれる場合：他のリクエストの行との関連（No.29・39・50・59・60・69・72）は LWC が求めた値で判定する

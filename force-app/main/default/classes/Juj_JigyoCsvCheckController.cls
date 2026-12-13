@@ -142,6 +142,13 @@ public with sharing class Juj_JigyoCsvCheckController {
     private static final String COMMON_TYPE_SIBUREN = '1'; // 支部連
     private static final String COMMON_TYPE_SIBU = '2'; // 支部
 
+    /**
+     * 支部コードで 事務所・法人 を検索するときの会（取込ユーザの会の本会の Account）。null は会で絞らない（会の分からないシステム管理者 等）
+     * 事務所・法人 は全件参照（公開）のため共有では会を区別できない。支部コードは会ごとの番号のため、会で絞る（12/13）
+     */
+    @TestVisible
+    private static Id kaiIdForQuery;
+
     @TestVisible
     private static final String HONKAI_SIBU_CODE = '000'; // 本会の支部コード（事務局ユーザの作成支部コード）【要確認 D-31】
 
@@ -165,6 +172,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         Account kai = String.isBlank(info?.shibuId) ? null : resolveKai(Id.valueOf(info.shibuId));
         String honkaiSibuCode = kai == null || String.isBlank(kai.Jims_Sibu_Code__c) ? HONKAI_SIBU_CODE : kai.Jims_Sibu_Code__c;
         user.put('honkaiSibuCode', honkaiSibuCode); // No.18・27 の本会の判定
+        user.put('kaiId', kai?.Id); // 支部コードで 事務所・法人 を検索するときの会の条件（No.21・登録）
         if (user.get('userType') == USER_TYPE_SUPER || user.get('userType') == USER_TYPE_JIMUKYOKU) {
             user.put('sibuCode', honkaiSibuCode); // 事務局ユーザの支部コード（作成支部コード）＝本会の支部コード
         }
@@ -210,6 +218,7 @@ public with sharing class Juj_JigyoCsvCheckController {
     public static Map<String, Object> checkCategory2(String requestJson) {
         CheckRequest request = (CheckRequest) JSON.deserialize(requestJson, CheckRequest.class);
         Map<String, Object> user = resolveLoginUser();
+        kaiIdForQuery = (Id) user.get('kaiId');
         List<CheckError> errors = check(
             request.jigyoList,
             (String) user.get('userType'),
@@ -233,6 +242,7 @@ public with sharing class Juj_JigyoCsvCheckController {
     private Set<String> sibuCodes = new Set<String>(); // 事務所・法人にある支部コード
     private Map<String, Juji_Jigyo__c> jigyoByKey = new Map<String, Juji_Jigyo__c>(); // 従事事業No|従事場所マスタ ID|実施年度 → 従事事業
     private Map<String, Id> contactByNo = new Map<String, Id>(); // 登録番号 → 会員
+    private Map<String, String> oyaByKaiinNo = new Map<String, String>(); // 登録番号 → 会員.親税理士登録番号（No.97）
     private Map<String, Id> soudaninByNo = new Map<String, Id>(); // 相談員番号 → 相談員マスタ
     private Map<String, String> kojinHojinBySoudaninNo = new Map<String, String>(); // 相談員番号 → 個人法人区分（No.87）
     private Map<Id, Map<Date, Decimal>> meisaiByJigyo = new Map<Id, Map<Date, Decimal>>(); // 従事事業 → 実施年月日 → 募集人数
@@ -439,9 +449,9 @@ public with sharing class Juj_JigyoCsvCheckController {
         // 事務所・法人（No.21）：支部コードで検索する（11/10）
         // ・支部区分 があるもの（本会・支部連・支部）のみ。事務所・法人 の Account を除く（D-52）
         // ・有効期間内（現行 M_支部 と同じく 現在日付が 有効期間FROM～TO の範囲内。空は期限なしとする）（D-41）
-        // ・支部コードは会ごとの番号。会の区別は共有設定に任せる（with sharing）
+        // ・支部コードは会ごとの番号。取込ユーザの会の 本会・支部連・支部 に絞る（事務所・法人 は公開のため共有では絞れない。12/13）
         if (!csvSibuCodes.isEmpty()) {
-            for (Account a : querySibus(csvSibuCodes)) {
+            for (Account a : querySibus(csvSibuCodes, kaiIdForQuery)) {
                 sibuCodes.add(a.Jims_Sibu_Code__c);
             }
         }
@@ -494,6 +504,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (!kaiinNos.isEmpty() || !soudaninNos.isEmpty()) {
             for (Contact k : cross.contacts(kaiinNos)) {
                 contactByNo.put(k.Kaii_Toroku_No__c, k.Id);
+                oyaByKaiinNo.put(k.Kaii_Toroku_No__c, k.Kaii_Oya_Zeirisi_Toroku_No__c);
                 personIds.add(k.Id);
             }
             // 懲戒処分等履歴（No.67）：業務停止・業務禁止。会員で紐付け、処理区分レコードタイプでは絞らない
@@ -952,6 +963,9 @@ public with sharing class Juj_JigyoCsvCheckController {
         String oyaNo = val(r, 'oyaNo');
         if (String.isNotBlank(oyaNo) && !contactByNo.containsKey(oyaNo)) {
             add(r, 88, 'SYSTEM-7001', X_OYA_NO);
+        } else if (String.isNotBlank(oyaNo) && person != null && oyaNo != oyaByKaiinNo.get(val(r, 'torokuNo'))) {
+            // No.97 実績の 親税理士番号 は 会員.親税理士登録番号 の数式で、CSV の値は登録されない → 会員の値と一致すること（12/14）
+            add(r, 97, 'WLP029-0036');
         }
         String hojinNo = val(r, 'hojinNo');
         String hojinEdaban = val(r, 'hojinEdaban');
@@ -1250,17 +1264,23 @@ public with sharing class Juj_JigyoCsvCheckController {
         ];
     }
 
-    /** 支部（No.21）：支部区分あり（本会・支部連・支部）・有効期間内（空は期限なし） */
-    private static List<Account> querySibus(Set<String> sibuCodes) {
+    /**
+     * 支部（No.21・登録の 事務所・法人）：支部区分あり（本会・支部連・支部）・有効期間内（空は期限なし）・取込ユーザの会
+     * @param kaiId 取込ユーザの会（本会の Account）。本会自身（Id）とその配下（所属税理士会）に絞る。null は絞らない
+     */
+    public static List<Account> querySibus(Set<String> sibuCodes, Id kaiId) {
         Date today = Date.today();
-        return [
-            SELECT Jims_Sibu_Code__c
-            FROM Account
-            WHERE Jims_Sibu_Code__c IN :sibuCodes
-                AND Jims_sibu_kubun__c != null
-                AND (Jims_Yuko_Kikan_From__c = null OR Jims_Yuko_Kikan_From__c <= :today)
-                AND (Jims_Yuko_Kikan_To__c = null OR Jims_Yuko_Kikan_To__c >= :today)
-        ];
+        String soql = 'SELECT Id, Jims_Sibu_Code__c FROM Account'
+            + ' WHERE Jims_Sibu_Code__c IN :sibuCodes AND Jims_sibu_kubun__c != null'
+            + ' AND (Jims_Yuko_Kikan_From__c = null OR Jims_Yuko_Kikan_From__c <= :today)'
+            + ' AND (Jims_Yuko_Kikan_To__c = null OR Jims_Yuko_Kikan_To__c >= :today)'
+            + (kaiId == null ? '' : ' AND (Id = :kaiId OR Jims_Shozoku_Zerisikai__c = :kaiId)')
+            + ' ORDER BY Jims_Sibu_Code__c, CreatedDate';
+        return Database.queryWithBinds(
+            soql,
+            new Map<String, Object>{ 'sibuCodes' => sibuCodes, 'today' => today, 'kaiId' => kaiId },
+            AccessLevel.SYSTEM_MODE
+        );
     }
 
     /** 相談員マスタ（No.45・58・66・86） */
@@ -1333,9 +1353,9 @@ public with sharing class Juj_JigyoCsvCheckController {
             ];
         }
 
-        /** 会員（No.66・86・88）：登録番号 */
+        /** 会員（No.66・86・88・97）：登録番号・親税理士登録番号 */
         List<Contact> contacts(Set<String> kaiinNos) {
-            return [SELECT Id, Kaii_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :kaiinNos];
+            return [SELECT Id, Kaii_Toroku_No__c, Kaii_Oya_Zeirisi_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :kaiinNos];
         }
 
         /** 懲戒処分等履歴（No.67）：業務停止・業務禁止 */

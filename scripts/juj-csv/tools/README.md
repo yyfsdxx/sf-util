@@ -14,7 +14,7 @@
 - 手順
   1. 既存データを登録：`sf apex run --file scripts/juj-csv/apex/e2e/juj_csv_e2e_insert.apex --target-org <alias>`（キーが一致するデータがあれば中断）
   2. CSV を作成：make_e2e_volume.html をブラウザで開き「結合テスト（e2e）」の「フォルダに作成」（Python がある場合は `python3 make_e2e.py`。作成済みのものもコミット済み）
-  3. システム管理者で画面から取込：e2e_ng → エラー 53 件・何も登録されない。e2e_ok → 登録まで成功。期待結果は ../data/expected_e2e.md
+  3. システム管理者で画面から取込：e2e_ng → エラー 54 件・何も登録されない。e2e_ok → 登録まで成功。期待結果は ../data/expected_e2e.md
   4. e2e_ok をもう一度取り込む場合：`juj_csv_e2e_delete_registered.apex`（CSV で登録したデータだけ削除し、既存の割当の従事フラグを 0 に戻す）
   5. 後片付け：`juj_csv_e2e_delete.apex`（既存データ・登録データ・マスタをすべて削除）
 - 対象外：支部ユーザのチェック（No.26・27）は支部ユーザでの取込が必要。登録時の DML エラー（事業単位のロールバック）は CSV では起こしにくいため Apex テスト（Juj_JigyoCsvRegisterControllerTest）で確認

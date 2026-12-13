@@ -149,6 +149,8 @@ NG_CASES = [
     ('jisseki', r('jisseki', X1, torokuNo=M6, jujiNengapi='20261106'), 'No.94：他の事業（9980002）に既存の割当', [94]),
     ('jisseki', r('jisseki', X1, torokuNo=M3, jujiNengapi='20261106'), 'No.93（取込データ）：同じ日に 9980002 の実績（次の行）', [93]),
     ('jisseki', r('jisseki', X2, torokuNo=M3, jujiNengapi='20261106'), 'No.93（取込データ）：同じ日に 9980001 の実績（前の行）', [93]),
+    ('jisseki', r('jisseki', X1, torokuNo=M4, jujiNengapi='20261108', zeirisiKubun='4', oyaNo=M2),
+     'No.97：親税理士番号（8810002）が会員の親税理士登録番号（8810001）と不一致', [97]),
 ]
 
 
