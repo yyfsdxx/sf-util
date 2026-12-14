@@ -222,8 +222,10 @@ private class Juj_JigyoCsvRegisterControllerTest {
                 row('wariate', 2, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1200', 'wariFlag' => '1' }, new Map<String, String>{ 'wariFlag' => '1' }),
                 row('jisseki', 2, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1200', 'zeirisiKubun' => '1',
-                    'jujiJiseki' => '1', 'syakingaku' => '10000', 'syakinGensen' => '1021', 'kotuhigaku' => '500', 'hojinNo' => HOJIN_NO, 'hojinEdaban' => HOJIN_EDABAN
-                }, new Map<String, String>{ 'zeirisiKubun' => '1', 'kozaSitei' => 'true' }),
+                    'jujiJiseki' => '1', 'syakingaku' => '10000', 'syakinGensen' => '1021', 'kotuhigaku' => '500', 'hojinNo' => HOJIN_NO, 'hojinEdaban' => HOJIN_EDABAN,
+                    // 口座指定時は 銀行コード・支店コード・種別・口座番号・口座名義 が必須（実績の入力規則。12/14）
+                    'ginkoCode' => '0001', 'sitenCode' => '001', 'kozaNo' => '1234567', 'kozaMeigi' => 'ﾃｽﾄ ﾀﾛｳ'
+                }, new Map<String, String>{ 'zeirisiKubun' => '1', 'kozaSitei' => 'true', 'furikomiSyubetu' => '1' }),
                 row('jisseki', 3, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => SODANIN_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '1300', 'syuryoJikoku' => '1700', 'zeirisiKubun' => '7', 'jujiJiseki' => '1'
                 }, new Map<String, String>{ 'zeirisiKubun' => '7' }) // 税理士区分 7（相談員）も登録する（11/24）

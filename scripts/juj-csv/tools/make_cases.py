@@ -91,6 +91,12 @@ def main(out):
         {**js, 'torokuNo': '9654321', 'zeirisiKubun': '8', 'hojinNo': '', 'hojinEdaban': '', 'syakinGensen': '0',
          'kaisiJikoku': '1300', 'syuryoJikoku': '1700'},
     ]})
+    js0 = ok['jisseki'][0]
+    nobank = {'syakinHoho': '3', 'kotuhiHoho': '3', 'ginkoCode': '', 'sitenCode': '', 'furikomiSyubetu': '', 'kozaNo': '', 'kozaMeigi': ''}
+    small(out, '3-26', '06 のみ。No.79：支払方法は振込以外・振込先すべて空で、口座指定＝1（2 行目。エラー 5 件）・0（3 行目。エラーなし）', {'jisseki': [
+        {**js0, **nobank, 'kozaSitei': '1'},
+        {**js0, **nobank, 'kozaSitei': '0', 'kaisiJikoku': '1300', 'syuryoJikoku': '1700'},
+    ]})
 
     # ---------- 4. 整合性チェック（前提：juj_csv_e2e_insert.apex）----------
     w = {**make_e2e.WB, 'jigyoNo': '9980001', 'basyoNo': 'C000000001', 'nendo': '2026', 'torokuNo': '8810005'}

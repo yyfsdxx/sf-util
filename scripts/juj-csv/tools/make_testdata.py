@@ -133,7 +133,7 @@ OK_ROWS = {
         # 補助開業：親税理士番号が必須
         {**JIGYO1, **BASE['jisseki'], 'torokuNo': '3456788', 'zeirisiKubun': '4', 'oyaNo': '1234567',
          'syakinHoho': '3', 'kotuhiHoho': '3', 'ginkoCode': '', 'sitenCode': '', 'furikomiSyubetu': '',
-         'kozaNo': '', 'kozaMeigi': '', 'furikomigaku': '5490'},
+         'kozaNo': '', 'kozaMeigi': '', 'furikomigaku': '5490', 'kozaSitei': '0'},  # 振込先なし → 口座指定なし（入力規則）
     ],
 }
 

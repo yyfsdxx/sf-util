@@ -629,6 +629,7 @@ const USER_TYPE = {
 const HONKAI_SIBU_CODE = '000'; // 本会の支部コード（取込ユーザの本会が分からない場合のみ使う）【要確認 D-31】
 const CODE_NASI = '0'; // 謝金支払方法「謝金無」・交通費支払方法「交通費無」
 const CODE_FURIKOMI_KOJIN = '1'; // 支払方法「振込個人」
+const CODE_KOZA_SITEI = '1'; // 口座指定「1：指定あり」
 const CODE_KAZEI_NASI = '0'; // 交通費課税区分「課税無」
 const CODE_RYOHI_KITEI = '5'; // 交通費支払方法「旅費規程」
 
@@ -1078,10 +1079,10 @@ const ROW_CHECKS = {
                     : []
         },
         {
-            no: 79,
-            refs: ['syakinHoho', 'kotuhiHoho'],
+            no: 79, // 振込個人 または 口座指定あり は 振込先 必須（口座指定は実績の入力規則。12/14）
+            refs: ['syakinHoho', 'kotuhiHoho', 'kozaSitei'],
             run: (d, ctx, L) => {
-                if (d.syakinHoho !== CODE_FURIKOMI_KOJIN && d.kotuhiHoho !== CODE_FURIKOMI_KOJIN) {
+                if (d.syakinHoho !== CODE_FURIKOMI_KOJIN && d.kotuhiHoho !== CODE_FURIKOMI_KOJIN && d.kozaSitei !== CODE_KOZA_SITEI) {
                     return [];
                 }
                 return FURIKOMI_ITEMS.filter((name) => isEmpty(d[name])).map((name) => ['SYSTEM-5101', L[name]]);
