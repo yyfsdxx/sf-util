@@ -26,7 +26,7 @@
 | `apex/e2e/juj_csv_e2e_delete_registered.apex` | 削除 | CSV で登録したデータのみ削除し、insert 直後の状態に戻す（e2e_ok 等を繰り返し取り込むとき）|
 | `apex/e2e/juj_csv_e2e_delete.apex` | 削除 | e2e のデータをすべて削除（insert のやり直しの前。旧相談員 8810009・8810019 も対象）|
 | `apex/e2e/juj_csv_case_4-11.apex` | 変更 | 48 の 4-11 用：8810005 の懲戒処分の期間を 2026/11/01～11/06 に変更（戻す：e2e_delete → e2e_insert）|
-| `apex/vol/juj_csv_vol_setup.apex` | 登録（繰り返し）| 大量データの前提：マスタ（従事場所 C000000081・支部 981・銀行 9801）、会員 883xxxx。税理士会は `KAI_NAME`（e2e と同じ）。会員数は先頭の `MEMBERS`（各 zip の summary.md の「必要な会員数」以上）|
+| `apex/vol/juj_csv_vol_setup.apex` | 登録（繰り返し）| 大量データの前提：マスタ（従事場所 C000000081・支部 981・銀行 9801）、会員 883xxxx。税理士会は `KAI_NAME`（e2e と同じ）、所有者は `OWNER_ID`（空＝実行ユーザ）。会員数は先頭の `MEMBERS`（各 zip の summary.md の「必要な会員数」以上）|
 | `apex/vol/juj_csv_vol_delete_registered.apex` | 削除（繰り返し）| 大量データで CSV 登録した従事事業 9970001～ のみ削除（会員・マスタは残す）|
 | `apex/vol/juj_csv_vol_delete_all.apex` | 削除（繰り返し）| 大量データをすべて削除（会員・マスタを含む）|
 | `apex/check/juj_csv_object_check.apex`・`object_check2.apex`・`master_check.apex` | 確認（読み取りのみ）| オブジェクト定義・選択リスト・マスタ項目の確認（設計時の調査用。ログを `#CHK#`・`#CHK2#` で絞り込む）|
@@ -41,7 +41,7 @@
 | `e2e_ng` | 整合性チェックのエラー 53 件（`expected_e2e.md`）| e2e_insert |
 | `e2e_ok` | 登録まで成功（新規 9980011・既存 9980001）| e2e_insert |
 | `cases/<ケース>`・`cases/<ケース>.zip` | 48 のケース別（ok・e2e_ok・大量データを変更したもの。`cases/README.md`）| ケースによる（「48-2」）|
-| `vol_*.zip` | 件数測定・大量データ（S・M・L・1J3000・1J6000・300J10・10J6000・20J6000）| vol_setup |
+| `vol_*.zip` | 件数測定・大量データ（S・M・L・1J3000・1J6000・300J10・3J6000・10J6000・20J6000。10J6000 以上は共用の開発 sandbox では容量不足）| vol_setup |
 
 ### (3) ファイルの作成ツール（`tools/`。手順の詳細は `tools/README.md`）
 
