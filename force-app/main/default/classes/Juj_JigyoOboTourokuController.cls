@@ -520,6 +520,31 @@ public with sharing class Juj_JigyoOboTourokuController {
         return maxNo == null ? 0 : maxNo;
     }
 
+    // ログインユーザの所属税理士会（共通部品 Juj_CommonController.getLoginUserInfo().kaiId。内部ユーザ等は null）
+    // 1トランザクション内で1回だけ取得する
+    @TestVisible
+    private static String kaiIdForTest; // テスト用（外部ユーザを作成せずに所属税理士会を指定する）
+    private static Boolean kaiIdLoaded = false;
+    private static String loginKaiId;
+
+    private static String loginUserKaiId() {
+        if (Test.isRunningTest() && kaiIdForTest != null) {
+            return kaiIdForTest;
+        }
+        if (!kaiIdLoaded) {
+            loginKaiId = Juj_CommonController.getLoginUserInfo().kaiId;
+            kaiIdLoaded = true;
+        }
+        return loginKaiId;
+    }
+
+    // 共有を無視する検索（会員の検索のみに使う。条件に必ずログインユーザの所属税理士会を含めること）
+    private without sharing class CrossQuery {
+        List<Contact> members(String soql, Map<String, Object> binds) {
+            return (List<Contact>) Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
+        }
+    }
+
     // 会員 → 相談員の順に取得する（取得できない場合は null）
     private static JujishaInfo findJujisha(String jujishaNo) {
         if (String.isBlank(jujishaNo)) {
@@ -527,15 +552,24 @@ public with sharing class Juj_JigyoOboTourokuController {
         }
         // 会員：支部コード・支部名は支部（参照）Kaii_Sibu__c の事務所・法人から、事務所住所・電話番号・FAX番号は会員から取得する
         // （AccountId は会員の事務所・法人であり、支部ではない）
-        List<Contact> members = [
-            SELECT Id, Kaii_Toroku_No__c, Name, Kaii_Kaiin_Name_Furigana_Sei__c, Kaii_Kaiin_Name_Furigana_Mei__c,
-                Kaii_Sibu__r.Jims_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c,
-                Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, Kaii_Taikai_Nengapi__c
-            FROM Contact
-            WHERE Kaii_Toroku_No__c = :jujishaNo
-            WITH USER_MODE
-            LIMIT 1
-        ];
+        // 会員は共有で支部ごとに参照が限られるため、支部をまたいで応募できるよう共有を無視して検索し、
+        // ログインユーザの所属税理士会の会員に限る（所属事務所・法人の所属税理士会。47 5章 ⑤。2026/12/14）
+        // 所属税理士会がないユーザ（内部ユーザ等）は、共有に従って検索する
+        Map<String, Object> binds = new Map<String, Object>{ 'jujishaNo' => jujishaNo };
+        String soql = 'SELECT Id, Kaii_Toroku_No__c, Name, Kaii_Kaiin_Name_Furigana_Sei__c, Kaii_Kaiin_Name_Furigana_Mei__c,'
+            + ' Kaii_Sibu__r.Jims_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c,'
+            + ' Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, Kaii_Taikai_Nengapi__c'
+            + ' FROM Contact'
+            + ' WHERE Kaii_Toroku_No__c = :jujishaNo';
+        String kaiId = loginUserKaiId();
+        List<Contact> members;
+        if (kaiId != null) {
+            soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId LIMIT 1';
+            binds.put('kaiId', kaiId);
+            members = new CrossQuery().members(soql, binds);
+        } else {
+            members = Database.queryWithBinds(soql + ' LIMIT 1', binds, AccessLevel.USER_MODE);
+        }
         if (!members.isEmpty()) {
             Contact m = members[0];
             JujishaInfo info = new JujishaInfo();

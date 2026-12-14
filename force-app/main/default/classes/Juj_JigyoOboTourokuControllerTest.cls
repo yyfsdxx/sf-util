@@ -328,6 +328,24 @@ private class Juj_JigyoOboTourokuControllerTest {
         Assert.isNull(get(j, 'shibuName'));
     }
 
+    // 会員：ログインユーザの所属税理士会の会員（所属事務所・法人の所属税理士会が一致）は取得できる
+    @IsTest
+    static void getJujisha_member_sameKai() {
+        Juj_JigyoOboTourokuController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '近畿税理士会' LIMIT 1].Id;
+        Map<String, Object> j = Juj_JigyoOboTourokuController.getJujisha(MEMBER_NO);
+        Assert.areEqual('MEMBER', get(j, 'jujishaType'), '同じ税理士会の会員は取得できること');
+    }
+
+    // 会員：他の税理士会のログインユーザからは取得できない
+    @IsTest
+    static void getJujisha_member_otherKai_notFound() {
+        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会',
+            Jims_sibu_kubun__c = '0');
+        insert otherKai;
+        Juj_JigyoOboTourokuController.kaiIdForTest = otherKai.Id;
+        Assert.isNull(Juj_JigyoOboTourokuController.getJujisha(MEMBER_NO), '他の税理士会の会員は取得できないこと');
+    }
+
     // 取得できない
     @IsTest
     static void getJujisha_notFound() {
