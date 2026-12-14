@@ -1,32 +1,24 @@
 /**
- * 【変更案】Juj_CommonController に「ログインユーザの会」と「会で絞る条件」を追加する
- *
- * ※ 共通担当への提案用。差分は ★ の箇所のみ。それ以外は既存のまま（変更なし）。
- *   既存メソッド（buildCompositeKey / checkIkkatsuExecution / checkOptimisticLock /
- *   validateBeforeSave / getHanyouMasterTaisyoNendo）は省略している。
- *
- * 変更内容
- *   ★1 UserInitInfo に kaiId（ログインユーザの会＝本会の Account Id）を追加
- *   ★2 getLoginUserInfo の既存 SOQL に 所属税理士会 を2項目追加し、kaiId を設定（SOQL の回数は変わらない）
- *   ★3 支部区分の定数、会で絞る条件を作る static メソッド（addKaiScope / addSibuKaiScope）を追加
- *
- * 既存の呼出し元への影響
- *   ・項目・メソッドの追加のみ。既存の項目・戻り値・例外は変更しない
- *   ・kaiId を求められない場合（内部ユーザ 等）は null。例外は発生させない
+ * @description 従事事業に関する共通処理を提供するユーティリティクラス。
+ *              キー生成、バッチ実行中の物理ロックチェック、および楽観的排他制御を行います。
  */
 public with sharing class Juj_CommonController {
 
-    // ============================================================
-    // ★3 支部区分（Account.Jims_sibu_kubun__c の API 参照名）
-    // ============================================================
+    // 支部区分（Account.Jims_sibu_kubun__c）
     public static final String SIBU_KUBUN_HONKAI = '0';  // 本会
     public static final String SIBU_KUBUN_SIBUREN = '1'; // 支部連
     public static final String SIBU_KUBUN_SIBU = '2';    // 支部
 
-    /** 会で絞る条件のバインド変数名（呼出し元のバインド変数と重ならない名前にする） */
-    public static final String KAI_SCOPE_BIND = 'kaiScopeId';
-
-    // （既存）buildCompositeKey …… 省略
+    /**
+     * @description 業務複合キーの生成 (事業No_場所No_年度)
+     * @param jobNo 従事事業No
+     * @param locationNo 従事場所No
+     * @param fiscalYear 実施年度
+     * @return String 生成された複合キー
+     */
+    public static String buildCompositeKey(String jobNo, String locationNo, String fiscalYear) {
+        return jobNo + '_' + locationNo + '_' + fiscalYear;
+    }
 
     /**
      * @description ログインユーザの初期情報取得用ラッパークラス
@@ -39,15 +31,114 @@ public with sharing class Juj_CommonController {
         @AuraEnabled public String shibuName;
         // ★ 追加：ユーザー区分コード（'0':事務局・システム管理者, '1':支部連, '2':支部）
         @AuraEnabled public String userType;
-        // ★1 追加：ログインユーザの会（本会の Account Id）
-        //   本会の職員＝所属事務局自身、支部連・支部の職員＝所属事務局の 所属税理士会。
-        //   内部ユーザ（システム管理者・日税連職員 等。所属事務局なし）は null
+        // 所属税理士会（本会の Account Id）。本会は所属事務局自身、支部連・支部は所属事務局の所属税理士会。
+        // 所属事務局に支部区分がないユーザ（内部ユーザ等）は null
         @AuraEnabled public String kaiId;
     }
 
-    // （既存）checkIkkatsuExecution / checkOptimisticLock / validateBeforeSave / getHanyouMasterTaisyoNendo …… 省略
+    /**
+     * @description 【機能1】バッチ実行中チェック（物理ロック版）
+     *              該当の従事事業レコードの「一括割当ステータス（Checkbox）」を参照し、
+     *              true（処理中）であれば例外をスローして画面操作をブロックします。
+     * @param parentId 従事事業のレコードID
+     * @param checkKeys 複合キーのSet（※物理ロックでは親IDのみで判定可能ですが互換性のため保持）
+     */
+    public static void checkIkkatsuExecution(Id parentId, Set<String> checkKeys) {
+        if (parentId == null) return;
+
+        List<Juji_Jigyo__c> jigyoList = [
+            SELECT Id, Juji_Batch_Processing_Status__c, LastModifiedDate
+            FROM Juji_Jigyo__c
+            WHERE Id = :parentId
+            LIMIT 1
+        ];
+
+        // 処理中の場合は、LWC側で赤字メッセージとして判定するための特殊タグ「【一括割当処理中】」を付与
+       if (!jigyoList.isEmpty() && jigyoList[0].Juji_Batch_Processing_Status__c == true) {
+        // 日付を日本時間の「yyyy年M月d日 HH:mm」形式にフォーマット
+        String startTimeStr = jigyoList[0].LastModifiedDate.format('yyyy年M月d日 HH:mm', 'Asia/Tokyo');
+
+        // エラーメッセージに開始時間を結合
+        String errMsg = '【一括割当処理中】この事業に対する一括割当を実行中です。しばらくお待ち下さい。（' + startTimeStr + '開始）';
+
+        AuraHandledException e = new AuraHandledException(errMsg);
+            e.setMessage(errMsg);
+            throw e;
+        }
+    }
 
     /**
+     * @description 【機能2】楽観的排他チェック (SystemModstamp比較)
+     *              画面読み込み時のタイムスタンプとDBの最新タイムスタンプを比較し、
+     *              他ユーザーによる更新があった場合はエラーとします。
+     * @param clientStamps レコードIDと画面表示時点のSystemModstampのMap
+     * @param sObjectName 対象のオブジェクトAPI参照名
+     */
+    public static void checkOptimisticLock(Map<Id, Datetime> clientStamps, String sObjectName) {
+        if (clientStamps == null || clientStamps.isEmpty()) return;
+
+        // 動的SOQLで直接 .keySet() は呼び出せないため、一度Set変数に格納する
+        Set<Id> targetIds = clientStamps.keySet();
+
+        // 抽出した Set 変数をバインド変数として使用する
+        String query = 'SELECT Id, SystemModstamp FROM ' + String.escapeSingleQuotes(sObjectName) +
+                       ' WHERE Id IN :targetIds ';
+
+        List<SObject> dbRecords = Database.query(query);
+
+        for (SObject dbRecord : dbRecords) {
+            Id recordId = (Id)dbRecord.get('Id');
+            Datetime dbStamp = (Datetime)dbRecord.get('SystemModstamp');
+            Datetime clientStamp = clientStamps.get(recordId);
+
+            if (clientStamp != null && dbStamp > clientStamp) {
+                String errMsg = '他のユーザーによってデータが更新されたため、保存できません。画面を再読み込みしてください。';
+                AuraHandledException e = new AuraHandledException(errMsg);
+                e.setMessage(errMsg);
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * @description 保存直前の統合バリデーション（一括処理チェック ＋ 楽観排他）
+     * @param parentId 従事事業のレコードID
+     * @param checkKeys 複合キーのSet
+     * @param clientStamps レコードIDとSystemModstampのMap
+     * @param sObjectName 対象のオブジェクトAPI参照名
+     */
+    public static void validateBeforeSave(Id parentId, Set<String> checkKeys, Map<Id, Datetime> clientStamps, String sObjectName) {
+        checkIkkatsuExecution(parentId, checkKeys);
+        if (clientStamps != null && !clientStamps.isEmpty()) {
+            checkOptimisticLock(clientStamps, sObjectName);
+        }
+    }
+
+
+    /**
+     * @description 汎用マスタから対象年度を取得する共通メソッド
+     * @return String 対象年度（HanM_Code_Value__c）
+     */
+    @AuraEnabled(cacheable=true)
+    public static String getHanyouMasterTaisyoNendo() {
+        try {
+            List<Hanyou_Master__c> masterList = [
+                SELECT HanM_Code_Value__c
+                FROM Hanyou_Master__c
+                WHERE HanM_Code_Syubetu__c = '0120'
+                LIMIT 1
+            ];
+            if (!masterList.isEmpty() && masterList[0].HanM_Code_Value__c != null) {
+                String nendoStr = masterList[0].HanM_Code_Value__c;
+                return nendoStr;
+            }
+            return '';
+        } catch (Exception e) {
+            throw new AuraHandledException('汎用マスタからの対象年度取得に失敗しました: ' + e.getMessage());
+        }
+    }
+
+   /**
      * @description 画面初期表示時のログインユーザ情報（システム管理者、支部ユーザ等）を取得する共通メソッド
      * @return UserInitInfo ログインユーザの権限および所属支部情報
      */
@@ -75,7 +166,6 @@ public with sharing class Juj_CommonController {
 
         // 2. 現在のログインユーザの取引先(支部)情報を取得
         // ※ 内部事務局ユーザー（Contactなし）と外部コミュニティユーザー（Contactあり）の双方に対応
-        // ★2 追加：Account.Jims_Shozoku_Zerisikai__c、Contact.Account.Jims_Shozoku_Zerisikai__c（所属税理士会）
         List<User> currentUserList = [
             SELECT Id,
                    Account.Id,
@@ -100,7 +190,7 @@ public with sharing class Juj_CommonController {
             String rawBranchCode = '';
             String rawBranchName = '';
             Id rawAccountId = null;
-            Id rawKaiId = null; // ★2 追加：所属事務局の 所属税理士会
+            Id rawKaiId = null;
 
             // 取引先情報の抽出（User.Accountを優先し、未設定の場合はContact.Accountを参照）
             if (u.Account != null && String.isNotBlank(u.Account.Jims_sibu_kubun__c)) {
@@ -108,13 +198,13 @@ public with sharing class Juj_CommonController {
                 rawBranchCode = u.Account.Jims_Sibu_Code__c;
                 rawBranchName = u.Account.Jims_Sibu_Name__c;
                 rawAccountId = u.Account.Id;
-                rawKaiId = u.Account.Jims_Shozoku_Zerisikai__c; // ★2 追加
+                rawKaiId = u.Account.Jims_Shozoku_Zerisikai__c;
             } else if (u.Contact != null && u.Contact.Account != null) {
                 rawKubun = u.Contact.Account.Jims_sibu_kubun__c;
                 rawBranchCode = u.Contact.Account.Jims_Sibu_Code__c;
                 rawBranchName = u.Contact.Account.Jims_Sibu_Name__c;
                 rawAccountId = u.Contact.AccountId;
-                rawKaiId = u.Contact.Account.Jims_Shozoku_Zerisikai__c; // ★2 追加
+                rawKaiId = u.Contact.Account.Jims_Shozoku_Zerisikai__c;
             }
 
             // 支部区分に応じた権限フラグおよび所属支部情報の設定
@@ -139,47 +229,11 @@ public with sharing class Juj_CommonController {
                     info.shibuCode = rawBranchCode;
                     info.shibuName = rawBranchName;
                 }
-                // ★2 追加：会＝本会は所属事務局自身、支部連・支部は所属事務局の 所属税理士会
+                // 所属税理士会：本会は所属事務局自身、支部連・支部は所属事務局の所属税理士会
                 info.kaiId = rawKubun.startsWith(SIBU_KUBUN_HONKAI) ? rawAccountId : rawKaiId;
             }
         }
 
         return info;
-    }
-
-    // ============================================================
-    // ★3 会で絞る条件（動的 SOQL 用）
-    // ============================================================
-
-    /**
-     * @description 会で絞る WHERE 条件を返し、バインド変数（:kaiScopeId）を binds に設定する。
-     *   kaiId が空（内部ユーザ 等）の場合は '' を返す（会で絞らない）。
-     *   絞らない／0件にする のどちらにするかは各画面で決める（0件にする場合は呼出し前に kaiId を判定する）。
-     * @param kaiFieldPath 会の参照項目のパス（例：'SouM_Zeirishikai__c'、'Account.Jims_Shozoku_Zerisikai__c'）。
-     *   ※ SOQL にそのまま連結するため、画面の入力値は渡さないこと（コード上の固定値のみ）
-     * @param kaiId 会（本会の Account Id）。通常は getLoginUserInfo().kaiId
-     * @param binds Database.queryWithBinds に渡すバインド変数の Map
-     * @return String ' AND <パス> = :kaiScopeId'（会で絞らない場合は ''）
-     */
-    public static String addKaiScope(String kaiFieldPath, String kaiId, Map<String, Object> binds) {
-        if (String.isBlank(kaiId)) {
-            return '';
-        }
-        binds.put(KAI_SCOPE_BIND, kaiId);
-        return ' AND ' + kaiFieldPath + ' = :' + KAI_SCOPE_BIND;
-    }
-
-    /**
-     * @description 支部（Account）を会で絞る WHERE 条件（本会自身 または 所属税理士会が会）
-     * @param kaiId 会（本会の Account Id）
-     * @param binds Database.queryWithBinds に渡すバインド変数の Map
-     * @return String ' AND (Id = :kaiScopeId OR Jims_Shozoku_Zerisikai__c = :kaiScopeId)'（会で絞らない場合は ''）
-     */
-    public static String addSibuKaiScope(String kaiId, Map<String, Object> binds) {
-        if (String.isBlank(kaiId)) {
-            return '';
-        }
-        binds.put(KAI_SCOPE_BIND, kaiId);
-        return ' AND (Id = :' + KAI_SCOPE_BIND + ' OR Jims_Shozoku_Zerisikai__c = :' + KAI_SCOPE_BIND + ')';
     }
 }

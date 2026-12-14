@@ -1,7 +1,5 @@
 /**
- * 【変更案】Juj_CommonController の ★1〜★3（会）のテスト
- *
- * ※ 共通担当への提案用。既存のテストクラスに追加してもよいし、このまま別クラスとして配備してもよい。
+ * Juj_CommonController.getLoginUserInfo() の kaiId（所属税理士会）のテスト
  *
  * 外部ユーザ（本会・支部の職員）を作成して getLoginUserInfo().kaiId を確認する。
  * ・外部ユーザの取引先の所有者はロールが必要なため、ロール付きのユーザで取引先・取引先責任者・外部ユーザを作成する
@@ -64,7 +62,7 @@ private class Juj_CommonControllerKaiTest {
         return [SELECT Id FROM Account WHERE Name = '近畿税理士会' AND Jims_sibu_kubun__c = '0' LIMIT 1].Id;
     }
 
-    // ==================== ★1・★2 getLoginUserInfo().kaiId ====================
+    // ==================== getLoginUserInfo().kaiId ====================
     // 本会の職員：会＝所属事務局自身
     @IsTest
     static void getLoginUserInfo_honkaiStaff_kaiIsSelf() {
@@ -100,42 +98,5 @@ private class Juj_CommonControllerKaiTest {
         Juj_CommonController.UserInitInfo info = Juj_CommonController.getLoginUserInfo();
         Test.stopTest();
         Assert.isNull(info.kaiId, '内部ユーザは会なし（会で絞らない）');
-    }
-
-    // ==================== ★3 addKaiScope / addSibuKaiScope ====================
-    @IsTest
-    static void addKaiScope_withKai_conditionAndBind() {
-        Map<String, Object> binds = new Map<String, Object>{ 'no' => '1' };
-        String cond = Juj_CommonController.addKaiScope('SouM_Zeirishikai__c', '001000000000001AAA', binds);
-        Assert.areEqual(' AND SouM_Zeirishikai__c = :kaiScopeId', cond, '会の条件');
-        Assert.areEqual('001000000000001AAA', binds.get(Juj_CommonController.KAI_SCOPE_BIND), 'バインド変数');
-        Assert.areEqual('1', binds.get('no'), '元のバインド変数は残る');
-    }
-
-    @IsTest
-    static void addKaiScope_withoutKai_empty() {
-        Map<String, Object> binds = new Map<String, Object>();
-        Assert.areEqual('', Juj_CommonController.addKaiScope('SouM_Zeirishikai__c', null, binds), '会なしは条件なし');
-        Assert.isFalse(binds.containsKey(Juj_CommonController.KAI_SCOPE_BIND), '会なしはバインド変数なし');
-    }
-
-    // 支部：本会自身 または 所属税理士会が会。実際に SOQL を実行して確認する
-    @IsTest
-    static void addSibuKaiScope_query_sibuOfKai() {
-        Id kai = kaiId();
-        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会',
-            Jims_sibu_kubun__c = '0');
-        insert otherKai;
-        insert new Account(Name = '別の会の支部', Jims_Sibu_Code__c = '001', Jims_Sibu_Name__c = '別の会の東支部',
-            Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = otherKai.Id);
-
-        Map<String, Object> binds = new Map<String, Object>{ 'code' => '001' };
-        String soql = 'SELECT Id, Name FROM Account WHERE Jims_Sibu_Code__c = :code'
-            + Juj_CommonController.addSibuKaiScope(kai, binds);
-        List<Account> recs = Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
-        Assert.areEqual(1, recs.size(), '同じ会の支部のみ');
-        Assert.areEqual('テスト東支部', recs[0].Name, '同じ会の支部コード001');
-
-        Assert.areEqual('', Juj_CommonController.addSibuKaiScope(null, new Map<String, Object>()), '会なしは条件なし');
     }
 }
