@@ -31,31 +31,32 @@ public with sharing class Juj_KaiScopeSample {
     /**
      * 例2：会員を登録番号で取得
      *   会の参照項目：Account.Jims_Shozoku_Zerisikai__c（所属事務所・法人の所属税理士会）
-     *   会員は公開ではない（支部ユーザは他の支部の会員を参照できない）ため、
-     *   without sharing で検索し、会の条件で他の会の会員を除く。
-     *   kaiId が null の場合は without sharing にせず、共有に従って検索する
      */
     public static Contact findMember(String torokuNo) {
         String kaiId = Juj_CommonController.getLoginUserInfo().kaiId;
-
-        Map<String, Object> binds = new Map<String, Object>{ 'no' => torokuNo };
-        String soql = 'SELECT Id, Kaii_Toroku_No__c, Name FROM Contact'
-            + ' WHERE Kaii_Toroku_No__c = :no';
-        List<Contact> recs;
-        if (kaiId != null) {
-            soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId LIMIT 1';
-            binds.put('kaiId', kaiId);
-            recs = new CrossQuery().members(soql, binds);
-        } else {
-            recs = Database.queryWithBinds(soql + ' LIMIT 1', binds, AccessLevel.USER_MODE);
-        }
-        return recs.isEmpty() ? null : recs[0];
+        return new MemberQuery().find(torokuNo, kaiId);
     }
 
-    // 共有を無視する検索（条件に必ず会を含めること）
-    private without sharing class CrossQuery {
-        List<Contact> members(String soql, Map<String, Object> binds) {
-            return (List<Contact>) Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
+    /**
+     * 会員の検索（without sharing）
+     * ・会員は公開ではない（支部ユーザは他の支部の会員を参照できない）ため、共有を無視して検索し、会の条件で他の会の会員を除く
+     * ・kaiId が null の場合は会で絞れないため、USER_MODE（共有に従う）で検索する
+     */
+    private without sharing class MemberQuery {
+        Contact find(String torokuNo, String kaiId) {
+            Map<String, Object> binds = new Map<String, Object>{ 'no' => torokuNo };
+            String soql = 'SELECT Id, Kaii_Toroku_No__c, Name FROM Contact'
+                + ' WHERE Kaii_Toroku_No__c = :no';
+            AccessLevel mode = AccessLevel.USER_MODE;
+            if (kaiId != null) {
+                soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';
+                binds.put('kaiId', kaiId);
+                mode = AccessLevel.SYSTEM_MODE;
+            }
+            soql += ' LIMIT 1';
+
+            List<Contact> recs = Database.queryWithBinds(soql, binds, mode);
+            return recs.isEmpty() ? null : recs[0];
         }
     }
 }
