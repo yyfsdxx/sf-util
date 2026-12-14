@@ -26,12 +26,19 @@ private class Juj_JigyoCsvCheckControllerTest {
 
     @TestSetup
     static void setup() {
-        Account shibu = new Account(Name = 'テスト支部', Jims_Sibu_Code__c = SIBU_CODE, Jims_Sibu_Name__c = 'テスト支部', Jims_sibu_kubun__c = '2');
+        // 税理士会（本会）：支部の所属税理士会・従事場所マスタの税理士会（従事場所マスタのトリガで一致が必要。12/13）
+        // Name は従事場所マスタの税理士会（検索用）（制限付き選択リスト）にトリガで設定されるため、実在の税理士会名とする
+        // 支部コードは設定しない（querySibus_kai の件数に影響するため）
+        Account kai = new Account(Name = '近畿税理士会', Jims_Sibu_Name__c = 'テスト税理士会', Jims_sibu_kubun__c = '0');
+        insert kai;
+        Account shibu = new Account(Name = 'テスト支部', Jims_Sibu_Code__c = SIBU_CODE, Jims_Sibu_Name__c = 'テスト支部',
+            Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kai.Id);
         insert shibu;
         Juji_Basyo_Master__c basyo = new Juji_Basyo_Master__c(
             JujM_Juji_Basyo_No__c = BASYO_NO,
             JujM_Juji_Basyo_Name__c = 'テスト場所',
             JujM_Sibu_Code__c = SIBU_CODE,
+            JujM_Zeirishikai__c = kai.Id,
             JujM_Kaisi_Jikan__c = '0900', // 明細の時間帯を省略した場合の時間帯（D-55）
             JujM_Syuryo_Jikan__c = '1700'
         );

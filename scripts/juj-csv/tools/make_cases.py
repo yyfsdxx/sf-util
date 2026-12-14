@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 単体テスト仕様書「48」のケースごとのデータを作成する（ok・e2e_ok・件数測定データを元に、ケースに必要な部分だけ変更）
-  python3 make_cases.py [出力フォルダ]      （既定：../data/cases）
+  python3 make_cases.py [出力フォルダ] [--folders]      （既定：../data/cases。--folders：件数上限・大量データも zip にせずフォルダで出力）
 出力
   小さいデータ：cases/<ケースNo.>/（取り込むファイルのみ。ほかのファイルは「48-2」の指定どおり ok・e2e_ok 等を使う）
   件数上限・大量データ：cases/<ケースNo.>.zip（6 ファイル。org のデータは不要。7-6 のみ juj_csv_vol_setup.apex が必要）
@@ -21,6 +21,7 @@ FILE_NAME = {key: name for key, _label, name in FILES}
 TAISYO = ['taisyoSyotoku', 'taisyoHojin', 'taisyoSisan', 'taisyoSyohi', 'taisyoKaisyaho', 'taisyoZaimu', 'taisyoJoto', 'taisyoZoyo']
 
 CASES = []  # (ケースNo., 内容)
+FOLDERS = '--folders' in sys.argv  # 件数上限・大量データを zip にせずフォルダで出力する
 
 
 def write_files(folder, rows_by_key):
@@ -45,13 +46,16 @@ def volume(out, case_no, desc, params, t=1, edit=None):
     if edit:
         edit(rows, lines)
     total = sum(len(v) for v in lines.values())
-    tmp = os.path.join(out, f'_{case_no}')
+    tmp = os.path.join(out, case_no if FOLDERS else f'_{case_no}')
     os.makedirs(tmp, exist_ok=True)
     paths = []
     for key, _l, name in FILES:
         path = os.path.join(tmp, name)
         write_csv(path, [header(key)] + lines[key])
         paths.append(path)
+    if FOLDERS:
+        CASES.append((case_no, f'{desc}（合計 {total:,} 行）'))
+        return
     with zipfile.ZipFile(os.path.join(out, f'{case_no}.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
         for path in paths:
             z.write(path, os.path.join(case_no, os.path.basename(path)))
@@ -155,4 +159,5 @@ def main(out):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'cases'))
+    args = [a for a in sys.argv[1:] if a != '--folders']
+    main(args[0] if args else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'cases'))

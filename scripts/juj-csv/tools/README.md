@@ -39,5 +39,6 @@
 
 - `python3 make_cases.py` → `../data/cases/`（ok・e2e_ok・件数測定データを元に、ケースに必要な部分だけ変更。一覧は `../data/cases/README.md`）
 - 小さいデータはフォルダ（取り込むファイルのみ）、件数上限・大量データは zip（2-8・2-9-1・2-9-2・2-10・2-11・2-12・7-6）
+- zip ではなくフォルダで出力する場合：`python3 make_cases.py ../data/cases_dir --folders`（cases_dir は git の対象外）
 - 4-11 の前提：`scripts/juj-csv/apex/e2e/juj_csv_case_4-11.apex`（8810005 の懲戒処分の期間を変更）
 - ケースごとの前提スクリプト・取り込むファイル・後片付けは luz `docs/juji-oubo/48-2`
