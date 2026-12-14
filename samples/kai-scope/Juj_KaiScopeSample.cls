@@ -2,6 +2,10 @@
  * サンプル：公開のマスタ（会員・相談員マスタ 等）の検索を、ログインユーザの税理士会（会）に絞る
  *
  * ※ 配備用のクラスではない（samples 配下。force-app には置かない）。各画面の Controller に必要な部分をコピーして使う。
+ * ※ 共通部品 Juj_CommonController の変更案（common/Juj_CommonController.cls の ★1〜★3）を前提とする。
+ *     ・getLoginUserInfo().kaiId        … ログインユーザの会（本会の Account Id。内部ユーザは null）
+ *     ・addKaiScope(パス, kaiId, binds)  … 会で絞る条件 ' AND <パス> = :kaiScopeId' を返し、binds に設定
+ *     ・addSibuKaiScope(kaiId, binds)    … 支部（Account）用
  *
  * 背景
  * ・事務所・法人（Account）・相談員マスタ・従事場所マスタ 等は 全件参照（公開）のため、共有では会を区別できない。
@@ -13,109 +17,57 @@
  *   従事場所マスタ      Juji_Basyo_Master__c.JujM_Zeirishikai__c
  *   汎用マスタ          Hanyou_Master__c.HanM_Zeirishikai__c
  *   会員（Contact）     Contact.Account.Jims_Shozoku_Zerisikai__c（所属事務所・法人の 所属税理士会）
- *   支部（Account）     Account.Id（本会自身）または Account.Jims_Shozoku_Zerisikai__c（支部・支部連）
+ *   支部（Account）     Account.Id（本会自身）または Account.Jims_Shozoku_Zerisikai__c（支部・支部連）→ addSibuKaiScope
  *
- * 会員と相談員マスタは「参照項目のパス」が違うだけで、絞り方は同じ（KaiScope.condition に項目のパスを渡す）。
+ * 会員と相談員マスタは「参照項目のパス」が違うだけで、絞り方は同じ（addKaiScope に項目のパスを渡す）。
+ *
+ * 使い方（3 ステップ）
+ *   1. 会を取得する      String kaiId = Juj_CommonController.getLoginUserInfo().kaiId;
+ *   2. 条件を追加する    soql += Juj_CommonController.addKaiScope('<会の参照項目のパス>', kaiId, binds);
+ *   3. 実行する          Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE);
  */
 public with sharing class Juj_KaiScopeSample {
 
-    // 支部区分（API 参照名）：0＝本会、1＝支部連、2＝支部
-    private static final String KUBUN_HONKAI = '0';
-
     // ============================================================
-    // 1. ログインユーザの会
+    // 画面から呼ばれる入口（@AuraEnabled）の例
+    // ・会は入口で1回だけ取得し、各検索に渡す（getLoginUserInfo は SOQL を最大2回使うため、繰り返し呼ばない）
     // ============================================================
 
-    /**
-     * ログインユーザの会（本会の Account）の Id
-     * ・ユーザの所属事務局（User.AccountId）の支部区分が 本会（'0'）なら その Account 自身
-     * ・支部・支部連（'2'・'1'）なら その Account の 所属税理士会（Jims_Shozoku_Zerisikai__c）
-     * ・内部ユーザ（システム管理者・日税連職員 等。AccountId なし）は null ＝ 会で絞らない
-     *
-     * ※ 共通部品 Juj_CommonController.getLoginUserInfo() の shibuId（所属事務局の Account Id）から求めてもよい
-     *   （CSV 登録 Juj_JigyoCsvCheckController.resolveKai はこの方法）
-     * ※ 所属税理士会 は Account の自己参照。Apex で a.Jims_Shozoku_Zerisikai__r を使うと 親ではなく子のリストになるため、
-     *   親の項目が必要な場合は Id で取得し直す（ここでは Id のみ使う）
-     */
-    public static Id loginUserKaiId() {
-        Id accountId = [SELECT AccountId FROM User WHERE Id = :UserInfo.getUserId()].AccountId;
-        if (accountId == null) {
-            return null;
-        }
-        // 支部ユーザは本会の Account が見えない場合があるが、自分の所属事務局は参照できる（事務所・法人は公開）
-        List<Account> recs = [
-            SELECT Id, Jims_sibu_kubun__c, Jims_Shozoku_Zerisikai__c
-            FROM Account
-            WHERE Id = :accountId
-            LIMIT 1
-        ];
-        if (recs.isEmpty()) {
-            return null;
-        }
-        Account a = recs[0];
-        if (a.Jims_sibu_kubun__c == KUBUN_HONKAI) {
-            return a.Id; // 本会の職員
-        }
-        return a.Jims_Shozoku_Zerisikai__c; // 支部・支部連の職員
-    }
+    @AuraEnabled
+    public static Map<String, Object> getNames(String sodaninNo, String torokuNo, String sibuCode) {
+        try {
+            String kaiId = Juj_CommonController.getLoginUserInfo().kaiId; // ← 1. 会を取得
 
-    // ============================================================
-    // 2. 会の条件（共通）
-    // ============================================================
-
-    /**
-     * 会で絞る条件を作る（※ Apex の内部クラスは static メンバを持てないため、インスタンスで使う）
-     * ・kaiId が null（内部ユーザ）の場合は条件を付けない（全件）。絞らない／0 件にする のどちらにするかは画面ごとに決める
-     * ・バインド変数名は :kaiId 固定（Database.queryWithBinds の binds に 'kaiId' を入れる）
-     */
-    public class KaiScope {
-        public final Id kaiId;
-
-        public KaiScope(Id kaiId) {
-            this.kaiId = kaiId;
-        }
-
-        /**
-         * @param kaiFieldPath 会の参照項目のパス（例：'SouM_Zeirishikai__c'、'Account.Jims_Shozoku_Zerisikai__c'）
-         * @return ' AND <パス> = :kaiId'（会で絞らない場合は ''）
-         */
-        public String condition(String kaiFieldPath) {
-            return kaiId == null ? '' : ' AND ' + kaiFieldPath + ' = :kaiId';
-        }
-
-        /** 支部（Account）用：本会自身 または 所属税理士会が会 */
-        public String sibuCondition() {
-            return kaiId == null ? '' : ' AND (Id = :kaiId OR Jims_Shozoku_Zerisikai__c = :kaiId)';
-        }
-
-        /** binds に kaiId を追加する（会で絞る場合のみ） */
-        public Map<String, Object> binds(Map<String, Object> binds) {
-            if (kaiId != null) {
-                binds.put('kaiId', kaiId);
-            }
-            return binds;
+            Soudanin_Master__c sodanin = findSodanin(sodaninNo, kaiId);
+            Contact member = findMember(torokuNo, kaiId);
+            Account sibu = findSibu(sibuCode, kaiId);
+            return new Map<String, Object>{
+                'sodaninName' => sodanin?.SouM_Sodanin_Name__c,
+                'memberName' => member?.Name,
+                'sibuName' => sibu?.Jims_Sibu_Name__c
+            };
+        } catch (Exception e) {
+            AuraHandledException ex = new AuraHandledException(e.getMessage());
+            ex.setMessage(e.getMessage());
+            throw ex;
         }
     }
 
     // ============================================================
-    // 3. 使用例：元の条件に会の条件を追加する
+    // 使用例：元の条件に会の条件を追加する
     // ============================================================
 
     /**
      * 例1：相談員マスタを相談員番号で取得（会の相談員のみ）
      *   元：SELECT ... FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c = :no WITH USER_MODE LIMIT 1
      */
-    public static Soudanin_Master__c findSodanin(String sodaninNo) {
-        KaiScope scope = new KaiScope(loginUserKaiId());
+    public static Soudanin_Master__c findSodanin(String sodaninNo, String kaiId) {
+        Map<String, Object> binds = new Map<String, Object>{ 'no' => sodaninNo };
         String soql = 'SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c'
             + ' WHERE SouM_Sodanin_No__c = :no'
-            + scope.condition('SouM_Zeirishikai__c') // ← 追加
+            + Juj_CommonController.addKaiScope('SouM_Zeirishikai__c', kaiId, binds) // ← 2. 追加
             + ' LIMIT 1';
-        List<Soudanin_Master__c> recs = Database.queryWithBinds(
-            soql,
-            scope.binds(new Map<String, Object>{ 'no' => sodaninNo }),
-            AccessLevel.USER_MODE
-        );
+        List<Soudanin_Master__c> recs = Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE); // ← 3.
         return recs.isEmpty() ? null : recs[0];
     }
 
@@ -129,17 +81,13 @@ public with sharing class Juj_KaiScopeSample {
      * ※ 会員（Contact）は公開ではなく、支部ユーザは支部をまたぐ会員を参照できない。
      *   参照できない会員も取得する場合は、without sharing の内部クラスで検索する（47 5章 ⑤。例3）
      */
-    public static Contact findMember(String torokuNo) {
-        KaiScope scope = new KaiScope(loginUserKaiId());
+    public static Contact findMember(String torokuNo, String kaiId) {
+        Map<String, Object> binds = new Map<String, Object>{ 'no' => torokuNo };
         String soql = 'SELECT Id, Kaii_Toroku_No__c, Name FROM Contact'
             + ' WHERE Kaii_Toroku_No__c = :no'
-            + scope.condition('Account.Jims_Shozoku_Zerisikai__c') // ← 追加
+            + Juj_CommonController.addKaiScope('Account.Jims_Shozoku_Zerisikai__c', kaiId, binds) // ← 追加
             + ' LIMIT 1';
-        List<Contact> recs = Database.queryWithBinds(
-            soql,
-            scope.binds(new Map<String, Object>{ 'no' => torokuNo }),
-            AccessLevel.USER_MODE
-        );
+        List<Contact> recs = Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE);
         return recs.isEmpty() ? null : recs[0];
     }
 
@@ -148,43 +96,46 @@ public with sharing class Juj_KaiScopeSample {
      * ・with sharing のクラスで AccessLevel.SYSTEM_MODE を指定しても、レコードの共有はクラスの共有モードに従う。
      *   共有を無視するには without sharing の内部クラスが必要（CSV 登録の CrossQuery と同じ形）
      * ・会で絞ることで、共有を無視しても他の会のレコードは取得しない
-     * ・結果は存在確認・Id の取得に使い、画面に返す項目は必要最小限にする
+     * ・共有を無視する検索は共通部品にせず、画面ごとに用途を限定して書く（結果は存在確認・Id の取得のみに使う）
      */
     private without sharing class CrossQuery {
-        Contact member(String torokuNo, KaiScope scope) {
-            String soql = 'SELECT Id, Kaii_Toroku_No__c FROM Contact'
+        Id memberId(String torokuNo, String kaiId) {
+            Map<String, Object> binds = new Map<String, Object>{ 'no' => torokuNo };
+            String soql = 'SELECT Id FROM Contact'
                 + ' WHERE Kaii_Toroku_No__c = :no'
-                + scope.condition('Account.Jims_Shozoku_Zerisikai__c')
+                + Juj_CommonController.addKaiScope('Account.Jims_Shozoku_Zerisikai__c', kaiId, binds)
                 + ' LIMIT 1';
-            List<Contact> recs = Database.queryWithBinds(
-                soql,
-                scope.binds(new Map<String, Object>{ 'no' => torokuNo }),
-                AccessLevel.SYSTEM_MODE
-            );
-            return recs.isEmpty() ? null : recs[0];
+            List<Contact> recs = Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
+            return recs.isEmpty() ? null : recs[0].Id;
         }
     }
 
-    public static Id findMemberIdIgnoringSharing(String torokuNo) {
-        Contact c = new CrossQuery().member(torokuNo, new KaiScope(loginUserKaiId()));
-        return c?.Id;
+    public static Id findMemberIdIgnoringSharing(String torokuNo, String kaiId) {
+        return new CrossQuery().memberId(torokuNo, kaiId);
     }
 
     /**
      * 例4：支部コードで支部を取得（会の支部のみ。支部コードは会ごとの番号）
      *   元：SELECT ... FROM Account WHERE Jims_Sibu_Code__c = :code AND Jims_sibu_kubun__c != null LIMIT 1
      */
-    public static Account findSibu(String sibuCode) {
-        KaiScope scope = new KaiScope(loginUserKaiId());
+    public static Account findSibu(String sibuCode, String kaiId) {
+        Map<String, Object> binds = new Map<String, Object>{ 'code' => sibuCode };
         String soql = 'SELECT Id, Jims_Sibu_Code__c, Jims_Sibu_Name__c FROM Account'
             + ' WHERE Jims_Sibu_Code__c = :code AND Jims_sibu_kubun__c != null'
-            + scope.sibuCondition() // ← 追加
+            + Juj_CommonController.addSibuKaiScope(kaiId, binds) // ← 追加
             + ' LIMIT 1';
-        List<Account> recs = Database.queryWithBinds(
-            soql,
-            scope.binds(new Map<String, Object>{ 'code' => sibuCode }),
-            AccessLevel.USER_MODE
-        );
+        List<Account> recs = Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE);
         return recs.isEmpty() ? null : recs[0];
+    }
+
+    /**
+     * 例5：内部ユーザ（会なし）を 0 件にしたい画面の場合
+     * ・addKaiScope は会なしで '' を返す（絞らない）。0 件にする場合は呼出し前に判定する
+     */
+    public static Soudanin_Master__c findSodaninKaiRequired(String sodaninNo, String kaiId) {
+        if (String.isBlank(kaiId)) {
+            return null;
+        }
+        return findSodanin(sodaninNo, kaiId);
     }
 }
