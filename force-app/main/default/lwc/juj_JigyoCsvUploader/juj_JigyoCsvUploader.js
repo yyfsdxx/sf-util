@@ -1718,6 +1718,8 @@ export default class JujJigyoCsvUploader extends LightningElement {
                 // event.target.value を使用してブラウザが提供できる最大のパス情報（fakepath）を取得
                 this.rows[rowIndex].fileName = event.target.value;
                 this.selectedFiles[rowId] = file;
+                // ファイルを選択したら当該行のチェックボックスをオンにする（12/14。オフにすれば登録対象外）
+                this.rows[rowIndex].isChecked = true;
                 // ファイルを選び直したら、前回の取込のエラー（画面のメッセージ・エラー内容）を消す
                 this.clearErrors();
             }
