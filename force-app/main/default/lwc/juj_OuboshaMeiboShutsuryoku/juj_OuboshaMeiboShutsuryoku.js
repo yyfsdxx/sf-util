@@ -2,6 +2,7 @@ import { LightningElement, track, wire } from 'lwc';
 import { getRecord } from 'lightning/uiRecordApi';
 import LightningAlert from 'lightning/alert';
 import getLoginUserInfo from '@salesforce/apex/Juj_CommonController.getLoginUserInfo';
+import existsCsvData from '@salesforce/apex/Juj_OuboshaMeiboShutsuryokuController.existsCsvData';
 import getCsvDataChunk from '@salesforce/apex/Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk';
 import getCsvKanoNichiChunk from '@salesforce/apex/Juj_OuboshaMeiboShutsuryokuController.getCsvKanoNichiChunk';
 // ★ 修正：詳細設計書に基づき、共通コントローラから汎用マスタの対象年度を取得するメソッドをインポート
@@ -14,12 +15,25 @@ const JIGYO_FIELDS = [
     'Juji_Jigyo__c.Juji_Jimusyo_Hojin__c'
 ];
 const SHIBU_FIELDS = ['Account.Jims_Sibu_Code__c', 'Account.Jims_Sibu_Name__c'];
+// 従事場所マスタにない項目を指定すると getRecord がエラーになるため、存在する項目のみとする
 const BASHO_FIELDS = [
     'Juji_Basyo_Master__c.JujM_Juji_Basyo_No__c',
     'Juji_Basyo_Master__c.JujM_Juji_Basyo_Name__c',
-    'Juji_Basyo_Master__c.Juji_Juji_Jigyo_Name__c',
     'Juji_Basyo_Master__c.JujM_Zeirishikai__c'
 ];
+
+// 0 埋めの桁数（設計書 3. 入力チェック）
+const LEN_NENDO = 4;
+const LEN_JIGYO = 7;
+const LEN_SIBU = 3;
+const LEN_BASYO = 10;
+// 1 回の取得件数（Apex の CHUNK_SIZE と同じ値）
+const CHUNK_SIZE = 10000;
+// 出力対象のデータがない場合のメッセージ（設計書 ■4 No.8）
+const MSG_NO_DATA = '該当するデータが存在しません。';
+// ファイル名（設計書 4.）
+const FILE_NAME_MEIBO = '応募者名簿.csv';
+const FILE_NAME_KANONICHI = '応募者名簿（従事可能日）.csv';
 
 const formatYYYYMMDD = (dateStr) => {
     if (!dateStr) return '';
@@ -30,6 +44,9 @@ const padZero = (val, len) => {
     if (val === null || val === undefined || val === '') return ''.padStart(len, '0');
     return String(val).padStart(len, '0');
 };
+
+// 姓と名を全角空白でつなぐ（設計書 ■5 No.33・34。どちらかが空の場合は空白を入れない）
+const joinName = (sei, mei) => [sei, mei].filter((v) => v).join('　');
 
 export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
     // ★ 修正：システム日付の年ではなく、初期値を空（または未定義）にしておき、Wireで汎用マスタから取得した値をセットする
@@ -193,7 +210,6 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 Id: data.id,
                 JujM_Juji_Basyo_No__c: data.fields.JujM_Juji_Basyo_No__c?.value,
                 JujM_Juji_Basyo_Name__c: data.fields.JujM_Juji_Basyo_Name__c?.value,
-                Juji_Juji_Jigyo_Name__c: data.fields.Juji_Juji_Jigyo_Name__c?.value,
                 JujM_Zeirishikai__c: data.fields.JujM_Zeirishikai__c?.value
             };
         } else if (error) this.bashoDataStart = {};
@@ -206,7 +222,6 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 Id: data.id,
                 JujM_Juji_Basyo_No__c: data.fields.JujM_Juji_Basyo_No__c?.value,
                 JujM_Juji_Basyo_Name__c: data.fields.JujM_Juji_Basyo_Name__c?.value,
-                Juji_Juji_Jigyo_Name__c: data.fields.Juji_Juji_Jigyo_Name__c?.value,
                 JujM_Zeirishikai__c: data.fields.JujM_Zeirishikai__c?.value
             };
         } else if (error) this.bashoDataEnd = {};
@@ -331,20 +346,16 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
         }
     }
 
-    handleCsvOutput() {
+    // CSV出力ボタン：入力チェック → データ存在チェック → 保存ダイアログ → 出力（設計書 ■1 No.14。出力確認ダイアログはなし）
+    async handleCsvOutput() {
         if (!this.validateInputs()) return;
-        this.currentAction = 'output_meibo';
-        this.label = '出力確認';
-        this.message = '応募者名簿のCSVファイルを出力します。よろしいですか？';
-        this.isModalOpen = true;
+        await this.downloadCSV();
     }
 
-    handleCsvOutputKanoNichi() {
+    // CSV出力（従事可能日）ボタン（設計書 ■1 No.15）
+    async handleCsvOutputKanoNichi() {
         if (!this.validateInputs()) return;
-        this.currentAction = 'output_kanonichi';
-        this.label = '出力確認';
-        this.message = '従事可能日のCSVファイルを出力します。よろしいですか？';
-        this.isModalOpen = true;
+        await this.downloadCSVKanoNichi();
     }
 
     handleClearClick() {
@@ -354,11 +365,18 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
         this.isModalOpen = true;
     }
 
+    // 戻るボタン（設計書 ■1 No.16）
     handleBackClick() {
         this.currentAction = 'back';
         this.label = '戻る確認';
-        this.message = '前画面に戻ります。よろしいですか？';
+        this.message = '入力された情報を消去してメニューに戻ってよろしいですか？';
         this.isModalOpen = true;
+    }
+
+    // From ＞ To（0 埋めした値で比較する。設計書 3.）
+    isReversed(fromValue, toValue, len) {
+        if (!fromValue || !toValue) return false;
+        return padZero(fromValue, len) > padZero(toValue, len);
     }
 
     validateInputs() {
@@ -369,6 +387,13 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
         this.shibuStartErrorMsg = '';
         this.bashoStartErrorMsg = '';
 
+        // 入力して候補を選択していない検索欄（設計書 ■1 No.4・5・8・9・11・13。メッセージは標準のもの）
+        this.template.querySelectorAll('lightning-record-picker').forEach((picker) => {
+            if (!picker.disabled && !picker.reportValidity()) {
+                isValid = false;
+            }
+        });
+
         const nendoStartCmp = this.template.querySelector('[data-id="jisshiNendoStart"]');
         const nendoEndCmp = this.template.querySelector('[data-id="jisshiNendoEnd"]');
 
@@ -376,51 +401,78 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
             nendoStartCmp.setCustomValidity('');
             nendoEndCmp.setCustomValidity('');
 
+            let isNendoValid = true;
             if (!this.jisshiNendoStart) {
                 nendoStartCmp.setCustomValidity('実施年度（From）は必須入力項目です。');
-                isValid = false;
+                isNendoValid = false;
             } else if (!numReg.test(this.jisshiNendoStart)) {
                 nendoStartCmp.setCustomValidity('実施年度は半角数字で入力してください。');
-                isValid = false;
+                isNendoValid = false;
             }
 
             if (!this.jisshiNendoEnd) {
                 nendoEndCmp.setCustomValidity('実施年度（To）は必須入力項目です。');
-                isValid = false;
+                isNendoValid = false;
             } else if (!numReg.test(this.jisshiNendoEnd)) {
                 nendoEndCmp.setCustomValidity('実施年度は半角数字で入力してください。');
-                isValid = false;
+                isNendoValid = false;
             }
 
-            if (isValid && this.jisshiNendoStart && this.jisshiNendoEnd) {
-                if (Number(this.jisshiNendoStart) > Number(this.jisshiNendoEnd)) {
-                    nendoStartCmp.setCustomValidity('実施年度（From）は実施年度（To）以下の値を入力してください。');
-                    isValid = false;
-                }
+            if (isNendoValid && this.isReversed(this.jisshiNendoStart, this.jisshiNendoEnd, LEN_NENDO)) {
+                nendoStartCmp.setCustomValidity('実施年度（From）は実施年度（To）以下の値を入力してください。');
+                isNendoValid = false;
             }
+            if (!isNendoValid) isValid = false;
             nendoStartCmp.reportValidity();
             nendoEndCmp.reportValidity();
         }
 
-        if (this.jigyoDataStart?.Juji_Juji_Jigyo_No__c && this.jigyoDataEnd?.Juji_Juji_Jigyo_No__c) {
-            if (Number(this.jigyoDataStart.Juji_Juji_Jigyo_No__c) > Number(this.jigyoDataEnd.Juji_Juji_Jigyo_No__c)) {
-                this.jigyoStartErrorMsg = '従事事業No.（From）は従事事業No.（To）以下の値を入力してください。';
-                isValid = false;
-            }
+        if (this.isReversed(this.jigyoDataStart?.Juji_Juji_Jigyo_No__c, this.jigyoDataEnd?.Juji_Juji_Jigyo_No__c, LEN_JIGYO)) {
+            this.jigyoStartErrorMsg = '従事事業№（From）は従事事業№（To）以下の値を入力してください。';
+            isValid = false;
         }
-        if (this.shibuDataStart?.Jims_Sibu_Code__c && this.shibuDataEnd?.Jims_Sibu_Code__c) {
-            if (Number(this.shibuDataStart.Jims_Sibu_Code__c) > Number(this.shibuDataEnd.Jims_Sibu_Code__c)) {
-                this.shibuStartErrorMsg = '支部コード（From）は支部コード（To）以下の値を入力してください。';
-                isValid = false;
-            }
+        if (this.isReversed(this.shibuDataStart?.Jims_Sibu_Code__c, this.shibuDataEnd?.Jims_Sibu_Code__c, LEN_SIBU)) {
+            this.shibuStartErrorMsg = '支部コード（From）は支部コード（To）以下の値を入力してください。';
+            isValid = false;
         }
-        if (this.bashoDataStart?.JujM_Juji_Basyo_No__c && this.bashoDataEnd?.JujM_Juji_Basyo_No__c) {
-            if (Number(this.bashoDataStart.JujM_Juji_Basyo_No__c) > Number(this.bashoDataEnd.JujM_Juji_Basyo_No__c)) {
-                this.bashoStartErrorMsg = '従事場所No.（From）は従事場所No.（To）以下の値を入力してください。';
-                isValid = false;
-            }
+        if (this.isReversed(this.bashoDataStart?.JujM_Juji_Basyo_No__c, this.bashoDataEnd?.JujM_Juji_Basyo_No__c, LEN_BASYO)) {
+            this.bashoStartErrorMsg = '従事場所№（From）は従事場所№（To）以下の値を入力してください。';
+            isValid = false;
         }
         return isValid;
+    }
+
+    // 抽出条件（番号の 0 埋めは Apex で行う）
+    buildSearchParams() {
+        return {
+            nendoStart: String(this.jisshiNendoStart),
+            nendoEnd: String(this.jisshiNendoEnd),
+            jigyoStart: this.jigyoDataStart?.Juji_Juji_Jigyo_No__c || '',
+            jigyoEnd: this.jigyoDataEnd?.Juji_Juji_Jigyo_No__c || '',
+            bashoStart: this.bashoDataStart?.JujM_Juji_Basyo_No__c || '',
+            bashoEnd: this.bashoDataEnd?.JujM_Juji_Basyo_No__c || '',
+            shibuStart: this.shibuDataStart?.Jims_Sibu_Code__c || '',
+            shibuEnd: this.shibuDataEnd?.Jims_Sibu_Code__c || ''
+        };
+    }
+
+    // 出力対象のデータがあるか確認する。ない場合はエラーダイアログを表示する（設計書 ■4 No.8。保存ダイアログの前）
+    async checkDataExists(params, kanoNichi) {
+        try {
+            const exists = await existsCsvData({ searchParams: params, kanoNichi: kanoNichi });
+            if (!exists) {
+                await LightningAlert.open({ message: MSG_NO_DATA, theme: 'error', label: 'エラー' });
+            }
+            return exists;
+        } catch (error) {
+            console.error('データ存在チェックエラー: ', error);
+            await LightningAlert.open({
+                message: 'ファイルの保存処理中にエラーが発生しました。',
+                theme: 'error',
+                label: 'エラー'
+            });
+            return false;
+        }
     }
 
     executeClearData() {
@@ -473,11 +525,7 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
 
     async handleYes() {
         this.isModalOpen = false;
-        if (this.currentAction === 'output_meibo') {
-            await this.downloadCSV();
-        } else if (this.currentAction === 'output_kanonichi') {
-            await this.downloadCSVKanoNichi();
-        } else if (this.currentAction === 'clear') {
+        if (this.currentAction === 'clear') {
             this.executeClearData();
         } else if (this.currentAction === 'back') {
             this.dispatchEvent(new CustomEvent('back'));
@@ -485,16 +533,14 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
     }
 
     async downloadCSV() {
+        const params = this.buildSearchParams();
+        // データがない場合は保存ダイアログを表示しない（設計書 3.・4.）
+        if (!(await this.checkDataExists(params, false))) return false;
+
         let fileHandle;
         try {
-            const today = new Date();
-            const yyyy = today.getFullYear();
-            const mm = String(today.getMonth() + 1).padStart(2, '0');
-            const dd = String(today.getDate()).padStart(2, '0');
-            const dateStr = `${yyyy}${mm}${dd}`;
-
             fileHandle = await window.showSaveFilePicker({
-                suggestedName: `応募者名簿${dateStr}.csv`,
+                suggestedName: FILE_NAME_MEIBO,
                 types: [{ description: 'CSV ファイル', accept: { 'text/csv': ['.csv'] } }]
             });
         } catch (error) {
@@ -508,21 +554,9 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
         this.exportStatus = 'データ取得準備中...';
 
         try {
-            const params = {
-                nendoStart: String(this.jisshiNendoStart),
-                nendoEnd: String(this.jisshiNendoEnd),
-                jigyoStart: this.jigyoDataStart?.Juji_Juji_Jigyo_No__c || '',
-                jigyoEnd: this.jigyoDataEnd?.Juji_Juji_Jigyo_No__c || '',
-                bashoStart: this.bashoDataStart?.JujM_Juji_Basyo_No__c || '',
-                bashoEnd: this.bashoDataEnd?.JujM_Juji_Basyo_No__c || '',
-                shibuStart: this.shibuDataStart?.Jims_Sibu_Code__c || '',
-                shibuEnd: this.shibuDataEnd?.Jims_Sibu_Code__c || ''
-            };
-
             let allRecords = [];
             let lastRecordId = null;
             let hasMore = true;
-            const CHUNK_SIZE = 10000;
 
             while (hasMore) {
                 const chunk = await getCsvDataChunk({ searchParams: params, lastRecordId: lastRecordId });
@@ -536,14 +570,11 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 }
             }
 
+            // 存在チェックの後に削除された場合
             if (allRecords.length === 0) {
                 this.isExporting = false;
-                await LightningAlert.open({
-                    message: '出力対象のデータが存在しません。',
-                    theme: 'warning',
-                    label: '対象データなし'
-                });
-                return;
+                await LightningAlert.open({ message: MSG_NO_DATA, theme: 'error', label: 'エラー' });
+                return false;
             }
 
             this.exportStatus = 'CSVファイルを生成中...';
@@ -606,7 +637,7 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 'スキル（法人税）',
                 'スキル（資産税）',
                 'スキル（消費税）',
-                'スキル（会社税）',
+                'スキル（会社法）',
                 'スキル（財務会計）',
                 'スキル（譲渡・山林）',
                 'スキル（贈与税）',
@@ -622,10 +653,13 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
             allRecords.forEach((record) => {
                 const isKaiin = !!record.Oubo_Kaiin__c;
                 const shimei = isKaiin
-                    ? `${record.Oubo_Kaiin__r?.LastName || ''} ${record.Oubo_Kaiin__r?.FirstName || ''}`.trim()
+                    ? joinName(record.Oubo_Kaiin__r?.LastName, record.Oubo_Kaiin__r?.FirstName)
                     : record.Oubo_Soudanin_Master__r?.SouM_Sodanin_Name__c || '';
                 const furigana = isKaiin
-                    ? `${record.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Sei__c || ''} ${record.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Mei__c || ''}`.trim()
+                    ? joinName(
+                          record.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Sei__c,
+                          record.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Mei__c
+                      )
                     : record.Oubo_Soudanin_Master__r?.SouM_Sodanin_Name_Furigana__c || '';
                 const yubinNo = isKaiin
                     ? record.Oubo_Kaiin__r?.Kaii_Jimusyo_Yubin_No__c
@@ -659,13 +693,14 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                     record.Oubo_Renrakusaki_Tel_No__c,
                     record.Oubo_Renrakusaki_Fax_No__c,
                     record.Oubo_Renrakusaki_Mail__c,
-                    record.Oubo_Juji_Kano_Yobi_Flag_Sun__c ? '日' : '',
-                    record.Oubo_Juji_Kano_Yobi_Flag_Mon__c ? '月' : '',
-                    record.Oubo_Juji_Kano_Yobi_Flag_Tue__c ? '火' : '',
-                    record.Oubo_Juji_Kano_Yobi_Flag_Wed__c ? '水' : '',
-                    record.Oubo_Juji_Kano_Yobi_Flag_Thu__c ? '木' : '',
-                    record.Oubo_Juji_Kano_Yobi_Flag_Fri__c ? '金' : '',
-                    record.Oubo_Juji_Kano_Yobi_Flag_Sat__c ? '土' : '',
+                    // 従事可能曜日フラグは項目の値（0：不可、1：可）をそのまま出力する（設計書 ■5 5.1 No.8〜14）
+                    record.Oubo_Juji_Kano_Yobi_Flag_Sun__c,
+                    record.Oubo_Juji_Kano_Yobi_Flag_Mon__c,
+                    record.Oubo_Juji_Kano_Yobi_Flag_Tue__c,
+                    record.Oubo_Juji_Kano_Yobi_Flag_Wed__c,
+                    record.Oubo_Juji_Kano_Yobi_Flag_Thu__c,
+                    record.Oubo_Juji_Kano_Yobi_Flag_Fri__c,
+                    record.Oubo_Juji_Kano_Yobi_Flag_Sat__c,
                     record.Oubo_Kibo_Juji_Nisu__c,
                     record.Oubo_Kaiin__r?.Kaii_Sibu_Code__c,
                     record.Oubo_Kaiin__r?.Kaii_Sibu__r?.Jims_Sibu_Name__c,
@@ -717,16 +752,14 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
     }
 
     async downloadCSVKanoNichi() {
+        const params = this.buildSearchParams();
+        // データがない場合は保存ダイアログを表示しない（設計書 3.・4.）
+        if (!(await this.checkDataExists(params, true))) return false;
+
         let fileHandle;
         try {
-            const today = new Date();
-            const yyyy = today.getFullYear();
-            const mm = String(today.getMonth() + 1).padStart(2, '0');
-            const dd = String(today.getDate()).padStart(2, '0');
-            const dateStr = `${yyyy}${mm}${dd}`;
-
             fileHandle = await window.showSaveFilePicker({
-                suggestedName: `応募者名簿（従事可能日）${dateStr}.csv`,
+                suggestedName: FILE_NAME_KANONICHI,
                 types: [{ description: 'CSV ファイル', accept: { 'text/csv': ['.csv'] } }]
             });
         } catch (error) {
@@ -740,21 +773,9 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
         this.exportStatus = 'データ取得準備中...';
 
         try {
-            const params = {
-                nendoStart: String(this.jisshiNendoStart),
-                nendoEnd: String(this.jisshiNendoEnd),
-                jigyoStart: this.jigyoDataStart?.Juji_Juji_Jigyo_No__c || '',
-                jigyoEnd: this.jigyoDataEnd?.Juji_Juji_Jigyo_No__c || '',
-                bashoStart: this.bashoDataStart?.JujM_Juji_Basyo_No__c || '',
-                bashoEnd: this.bashoDataEnd?.JujM_Juji_Basyo_No__c || '',
-                shibuStart: this.shibuDataStart?.Jims_Sibu_Code__c || '',
-                shibuEnd: this.shibuDataEnd?.Jims_Sibu_Code__c || ''
-            };
-
             let allRecords = [];
             let lastRecordId = null;
             let hasMore = true;
-            const CHUNK_SIZE = 10000;
 
             while (hasMore) {
                 const chunk = await getCsvKanoNichiChunk({ searchParams: params, lastRecordId: lastRecordId });
@@ -768,13 +789,19 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 }
             }
 
+            // 1 従事可能日 1 行にする（設計書 4.）。応募明細は 1 時間帯 1 件のため、同じ応募・同じ日の明細は最初の 1 件だけ残す
+            const seenKeys = new Set();
+            allRecords = allRecords.filter((record) => {
+                const key = `${record.Oubo_Meisa_Juji_Jigyo_Oubo__c}_${record.Oubo_Meisa_Juji_Kano_Nengapi__c}`;
+                if (seenKeys.has(key)) return false;
+                seenKeys.add(key);
+                return true;
+            });
+
+            // 存在チェックの後に削除された場合
             if (allRecords.length === 0) {
                 this.isExporting = false;
-                await LightningAlert.open({
-                    message: '出力対象のデータが存在しません。',
-                    theme: 'warning',
-                    label: '対象データなし'
-                });
+                await LightningAlert.open({ message: MSG_NO_DATA, theme: 'error', label: 'エラー' });
                 return false;
             }
 
@@ -824,7 +851,7 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 '連絡先(携帯電話)',
                 '連絡先(FAX)',
                 '連絡先(Mail)',
-                '従事可能日',
+                '従事可能年月日',
                 '希望従事日数',
                 '会員支部コード',
                 '会員支部名',
@@ -842,7 +869,7 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 'スキル（法人税）',
                 'スキル（資産税）',
                 'スキル（消費税）',
-                'スキル（会社税）',
+                'スキル（会社法）',
                 'スキル（財務会計）',
                 'スキル（譲渡・山林）',
                 'スキル（贈与税）',
@@ -861,10 +888,13 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
 
                 const isKaiin = !!oubo.Oubo_Kaiin__c;
                 const shimei = isKaiin
-                    ? `${oubo.Oubo_Kaiin__r?.LastName || ''} ${oubo.Oubo_Kaiin__r?.FirstName || ''}`.trim()
+                    ? joinName(oubo.Oubo_Kaiin__r?.LastName, oubo.Oubo_Kaiin__r?.FirstName)
                     : oubo.Oubo_Soudanin_Master__r?.SouM_Sodanin_Name__c || '';
                 const furigana = isKaiin
-                    ? `${oubo.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Sei__c || ''} ${oubo.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Mei__c || ''}`.trim()
+                    ? joinName(
+                          oubo.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Sei__c,
+                          oubo.Oubo_Kaiin__r?.Kaii_Kaiin_Name_Furigana_Mei__c
+                      )
                     : oubo.Oubo_Soudanin_Master__r?.SouM_Sodanin_Name_Furigana__c || '';
                 const yubinNo = isKaiin
                     ? oubo.Oubo_Kaiin__r?.Kaii_Jimusyo_Yubin_No__c
