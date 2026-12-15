@@ -142,24 +142,24 @@ insert jigyo.values();
 Contact m1 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[0], LastName = '名簿', FirstName = '一郎', AccountId = sibus[0].Id, Kaii_Sibu__c = sibus[0].Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボ', Kaii_Kaiin_Name_Furigana_Mei__c = 'イチロウ',
     Kaii_Jimusyo_Yubin_No__c = '100-0001', Kaii_Jimusyo_Syozaiti__c = '東京都千代田区名簿1-1-1', Kaii_Jimusyo_Name__c = '名簿一郎税理士事務所',
-    Kaii_Jimusyo_Tel_No__c = '03-1000-0001', Kaii_Jimusyo_Fax_No__c = '03-1000-1001', Kaii_Zeirisi_Kubun__c = '開業税理士（ハ）');
+    Kaii_Jimusyo_Tel_No__c = '03-1000-0001', Kaii_Jimusyo_Fax_No__c = '03-1000-1001', Kaii_Zeirisi_Kubun__c = pl(Contact.Kaii_Zeirisi_Kubun__c, '開業税理士（ハ）'));
 // 法人社員・他支部（会員の支部 982。事業の支部と異なる）
 Contact m2 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[1], LastName = '名簿', FirstName = '二郎', AccountId = sibus[1].Id, Kaii_Sibu__c = sibus[1].Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボ', Kaii_Kaiin_Name_Furigana_Mei__c = 'ジロウ',
     Kaii_Jimusyo_Yubin_No__c = '600-0002', Kaii_Jimusyo_Syozaiti__c = '京都府京都市名簿2-2-2', Kaii_Jimusyo_Name__c = '税理士法人テスト名簿',
-    Kaii_Jimusyo_Tel_No__c = '075-200-0002', Kaii_Jimusyo_Fax_No__c = '075-200-1002', Kaii_Zeirisi_Kubun__c = '本店社員（イ）',
+    Kaii_Jimusyo_Tel_No__c = '075-200-0002', Kaii_Jimusyo_Fax_No__c = '075-200-1002', Kaii_Zeirisi_Kubun__c = pl(Contact.Kaii_Zeirisi_Kubun__c, '本店社員（イ）'),
     Kaii_Hojin_No__c = '981001', Kaii_Hojin_No_Edaban__c = '001');
 // 退会者（退会理由（数式）は退会理由コードから計算される想定。値はレコード詳細で確認する）
 Contact m3 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[2], LastName = '名簿', FirstName = '三郎', AccountId = sibus[0].Id, Kaii_Sibu__c = sibus[0].Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボ', Kaii_Kaiin_Name_Furigana_Mei__c = 'サブロウ',
     Kaii_Jimusyo_Yubin_No__c = '100-0003', Kaii_Jimusyo_Syozaiti__c = '東京都千代田区名簿3-3-3', Kaii_Jimusyo_Name__c = '名簿三郎税理士事務所',
-    Kaii_Jimusyo_Tel_No__c = '03-3000-0003', Kaii_Jimusyo_Fax_No__c = '03-3000-1003', Kaii_Zeirisi_Kubun__c = '開業税理士（ハ）',
-    Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 30), Kaii_Taikai_Riyu_Code__c = '1');
+    Kaii_Jimusyo_Tel_No__c = '03-3000-0003', Kaii_Jimusyo_Fax_No__c = '03-3000-1003', Kaii_Zeirisi_Kubun__c = pl(Contact.Kaii_Zeirisi_Kubun__c, '開業税理士（ハ）'),
+    Kaii_Taikai_Nengapi__c = Date.newInstance(2026, 11, 30), Kaii_Taikai_Riyu_Code__c = pl(Contact.Kaii_Taikai_Riyu_Code__c, '1'));
 // 所属税理士（親税理士あり）。事務所名にカンマ・引用符。FAX なし
 Contact m4 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[3], LastName = '名簿', FirstName = '四郎', AccountId = sibus[0].Id, Kaii_Sibu__c = sibus[0].Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボ', Kaii_Kaiin_Name_Furigana_Mei__c = 'シロウ',
     Kaii_Jimusyo_Yubin_No__c = '100-0004', Kaii_Jimusyo_Syozaiti__c = '東京都千代田区名簿4-4-4', Kaii_Jimusyo_Name__c = '名簿,"四郎"事務所',
-    Kaii_Jimusyo_Tel_No__c = '03-4000-0004', Kaii_Zeirisi_Kubun__c = '所属開業（ロ）', Kaii_Oya_Zeirisi_Toroku_No__c = KAIIN_NOS[0]);
+    Kaii_Jimusyo_Tel_No__c = '03-4000-0004', Kaii_Zeirisi_Kubun__c = pl(Contact.Kaii_Zeirisi_Kubun__c, '所属開業（ロ）'), Kaii_Oya_Zeirisi_Toroku_No__c = KAIIN_NOS[0]);
 // 名なし・支部(参照)なし・その他空
 Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = '名簿五郎', AccountId = sibus[0].Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボゴロウ');
@@ -168,10 +168,10 @@ Database.insert(new List<Contact>{ m1, m2, m3, m4, m5 }, allowDup);
 // ---------- 5. 相談員マスタ ----------
 Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[0], SouM_Sodanin_Name__c = '名簿 花子',
     SouM_Sodanin_Name_Furigana__c = 'メイボ ハナコ', SouM_Jimusyo_Yubin_No__c = '600-0011', SouM_Jimusyo_Jusyo__c = '京都府京都市相談1-1',
-    SouM_Jimusyo_Tel_No__c = '075-300-0011', SouM_Jimusyo_Fax_No__c = '075-300-1011', SouM_Kojin_Hojin_Kubun__c = '個人');
+    SouM_Jimusyo_Tel_No__c = '075-300-0011', SouM_Jimusyo_Fax_No__c = '075-300-1011', SouM_Kojin_Hojin_Kubun__c = pl(Soudanin_Master__c.SouM_Kojin_Hojin_Kubun__c, '個人'));
 Soudanin_Master__c s2 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[1], SouM_Sodanin_Name__c = '名簿法人相談',
     SouM_Sodanin_Name_Furigana__c = 'メイボホウジンソウダン', SouM_Jimusyo_Yubin_No__c = '600-0012', SouM_Jimusyo_Jusyo__c = '京都府京都市相談2-2',
-    SouM_Jimusyo_Tel_No__c = '075-300-0012', SouM_Kojin_Hojin_Kubun__c = '法人');
+    SouM_Jimusyo_Tel_No__c = '075-300-0012', SouM_Kojin_Hojin_Kubun__c = pl(Soudanin_Master__c.SouM_Kojin_Hojin_Kubun__c, '法人'));
 Database.insert(new List<Soudanin_Master__c>{ s1, s2 }, allowDup);
 
 // ---------- 6. 従事事業応募 ----------
@@ -236,9 +236,40 @@ insert meisais;
 
 System.debug(LoggingLevel.ERROR, '登録完了：支部 ' + sibus.size() + '、従事場所マスタ ' + basyoInserts.size() + '、従事事業 ' + jigyo.size()
     + '、会員 5、相談員 2、応募 ' + oubos.size() + '、応募明細 ' + meisais.size()
-    + '。M3 の退会理由（数式）：' + [SELECT Kaii_Taikai_Riyu__c FROM Contact WHERE Id = :m3.Id].Kaii_Taikai_Riyu__c);
+    + '。M3 の退会理由（数式）：' + [SELECT Kaii_Taikai_Riyu__c FROM Contact WHERE Id = :m3.Id].Kaii_Taikai_Riyu__c
+    + '。税理士区分（CSV に出る API 値）：M1＝' + m1.Kaii_Zeirisi_Kubun__c + '、M2＝' + m2.Kaii_Zeirisi_Kubun__c
+    + '、M3＝' + m3.Kaii_Zeirisi_Kubun__c + '、M4＝' + m4.Kaii_Zeirisi_Kubun__c
+    + '。個人法人区分：S1＝' + s1.SouM_Kojin_Hojin_Kubun__c + '、S2＝' + s2.SouM_Kojin_Hojin_Kubun__c);
 
 // ==================== ヘルパー ====================
+// 選択リストの API 値を返す。value が API 値ならそのまま、表示ラベルなら対応する API 値（org の定義から取得する）。
+// ラベルの比較は括弧の全角・半角と空白の違いを無視する。見つからない場合は選択できる値の一覧を出して中断する
+String pl(Schema.SObjectField field, String value) {
+    Schema.DescribeFieldResult d = field.getDescribe();
+    if (d.getType() != Schema.DisplayType.PICKLIST && d.getType() != Schema.DisplayType.MULTIPICKLIST) {
+        return value; // 選択リストでない項目はそのまま
+    }
+    List<Schema.PicklistEntry> entries = d.getPicklistValues();
+    for (Schema.PicklistEntry e : entries) {
+        if (e.isActive() && e.getValue() == value) return e.getValue();
+    }
+    for (Schema.PicklistEntry e : entries) {
+        if (e.isActive() && e.getLabel() == value) return e.getValue();
+    }
+    for (Schema.PicklistEntry e : entries) {
+        if (e.isActive() && normLabel(e.getLabel()) == normLabel(value)) return e.getValue();
+    }
+    List<String> options = new List<String>();
+    for (Schema.PicklistEntry e : entries) {
+        if (e.isActive()) options.add(e.getValue() + '＝' + e.getLabel());
+    }
+    throw new IllegalArgumentException(field + ' に「' + value + '」がありません。選択できる値（API＝ラベル）：' + String.join(options, '、'));
+}
+
+String normLabel(String s) {
+    return s == null ? '' : s.replace('（', '(').replace('）', ')').replace('　', '').replace(' ', '');
+}
+
 // 'HH:mm' → Time
 Time toTime(String hhmm) {
     List<String> parts = hhmm.split(':');
