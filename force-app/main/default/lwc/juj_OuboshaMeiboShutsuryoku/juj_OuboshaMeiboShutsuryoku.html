@@ -1,0 +1,429 @@
+<template>
+    <div class="container slds-is-relative slds-p-around_medium">
+        <!-- タイトル -->
+        <h1 class="slds-text-heading_medium title-header slds-m-bottom_medium">応募者名簿CSV出力</h1>
+        <h3 class="slds-section__title" style="background-color: #e8f2fc; color: #080707; border-radius: 0.25rem">
+            <span class="slds-truncate slds-p-horizontal_small" title="検索条件">出力条件</span>
+        </h3>
+
+        <!-- 検索条件エリア -->
+        <div class="slds-p-horizontal_small slds-p-top_small">
+            <!-- 1. 従事事業No. -->
+            <div class="slds-grid slds-gutters">
+                <div class="slds-col slds-size_5-of-12 slds-grid slds-gutters_xx-small">
+                    <!-- エラー時に赤枠にするため、class にバインド変数を適用 -->
+                    <div class={jigyoStartFormClass}>
+                        <label class="slds-form-element__label">従事事業No.</label>
+                        <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
+                            <div class="slds-col">
+                                <lightning-record-picker
+                                    label="従事事業No."
+                                    variant="label-hidden"
+                                    object-api-name="Juji_Jigyo__c"
+                                    display-info={jigyoDisplayInfo}
+                                    matching-info={jigyoMatchingInfo}
+                                    value={jigyoIdStart}
+                                    onchange={handleJigyoStartChange}
+                                    data-id="jigyoStart"
+                                ></lightning-record-picker>
+                            </div>
+                            <div class="slds-col search-btn-col">
+                                <lightning-button
+                                    label="検索"
+                                    variant="neutral"
+                                    onclick={openJigyoStartModal}
+                                    class="custom-search-btn"
+                                ></lightning-button>
+                            </div>
+                        </div>
+                        <!-- カスタムエラーメッセージ表示領域 -->
+                        <template if:true={jigyoStartErrorMsg}>
+                            <div class="slds-form-element__help">{jigyoStartErrorMsg}</div>
+                        </template>
+                    </div>
+
+                    <div class="slds-col slds-size_6-of-12 slds-grow slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control custom-readonly-box">
+                            <div class="slds-form-element__static">{jigyoDataStart.Juji_Juji_Jigyo_Name__c}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="slds-col slds-grow-none slds-p-horizontal_x-small slds-form-element">
+                    <label class="slds-form-element__label"> </label>
+                    <div
+                        class="slds-form-element__control slds-grid slds-grid_vertical-align-center"
+                        style="height: 32px"
+                    >
+                        <span>～</span>
+                    </div>
+                </div>
+
+                <div class="slds-col slds-size_5-of-12 slds-grid slds-gutters_xx-small">
+                    <div class="slds-col slds-size_6-of-12 slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
+                            <div class="slds-col">
+                                <lightning-record-picker
+                                    label="従事事業No. 終了"
+                                    variant="label-hidden"
+                                    object-api-name="Juji_Jigyo__c"
+                                    display-info={jigyoDisplayInfo}
+                                    matching-info={jigyoMatchingInfo}
+                                    value={jigyoIdEnd}
+                                    onchange={handleJigyoEndChange}
+                                    data-id="jigyoEnd"
+                                ></lightning-record-picker>
+                            </div>
+                            <div class="slds-col search-btn-col">
+                                <lightning-button
+                                    label="検索"
+                                    variant="neutral"
+                                    onclick={openJigyoEndModal}
+                                    class="custom-search-btn"
+                                ></lightning-button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="slds-col slds-size_6-of-12 slds-grow slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control custom-readonly-box">
+                            <div class="slds-form-element__static">{jigyoDataEnd.Juji_Juji_Jigyo_Name__c}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 支部コード -->
+            <div class="slds-grid slds-gutters slds-p-top_xx-small">
+                <div class="slds-col slds-size_5-of-12 slds-grid slds-gutters_xx-small">
+                    <!-- エラー時に赤枠にするため、class にバインド変数を適用 -->
+                    <div class={shibuStartFormClass}>
+                        <label class="slds-form-element__label">支部コード</label>
+                        <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
+                            <div class="slds-col">
+                                <lightning-record-picker
+                                    label="支部コード"
+                                    variant="label-hidden"
+                                    object-api-name="Account"
+                                    display-info={shibuDisplayInfo}
+                                    matching-info={shibuMatchingInfo}
+                                    value={shibuIdStart}
+                                    onchange={handleShibuStartChange}
+                                    disabled={isShibuDisabled}
+                                    data-id="shibuStart"
+                                ></lightning-record-picker>
+                            </div>
+                            <div class="slds-col search-btn-col">
+                                <lightning-button
+                                    label="検索"
+                                    variant="neutral"
+                                    onclick={openShibuStartModal}
+                                    class="custom-search-btn"
+                                    disabled={isShibuDisabled}
+                                ></lightning-button>
+                            </div>
+                        </div>
+                        <!-- カスタムエラーメッセージ表示領域 -->
+                        <template if:true={shibuStartErrorMsg}>
+                            <div class="slds-form-element__help">{shibuStartErrorMsg}</div>
+                        </template>
+                    </div>
+
+                    <div class="slds-col slds-size_6-of-12 slds-grow slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control custom-readonly-box">
+                            <div class="slds-form-element__static">{shibuDataStart.Jims_Sibu_Name__c}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="slds-col slds-grow-none slds-p-horizontal_x-small slds-form-element">
+                    <label class="slds-form-element__label"> </label>
+                    <div
+                        class="slds-form-element__control slds-grid slds-grid_vertical-align-center"
+                        style="height: 32px"
+                    >
+                        <span>～</span>
+                    </div>
+                </div>
+
+                <div class="slds-col slds-size_5-of-12 slds-grid slds-gutters_xx-small">
+                    <div class="slds-col slds-size_6-of-12 slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
+                            <div class="slds-col">
+                                <lightning-record-picker
+                                    label="支部コード 終了"
+                                    variant="label-hidden"
+                                    object-api-name="Account"
+                                    display-info={shibuDisplayInfo}
+                                    matching-info={shibuMatchingInfo}
+                                    value={shibuIdEnd}
+                                    onchange={handleShibuEndChange}
+                                    disabled={isShibuDisabled}
+                                    data-id="shibuEnd"
+                                ></lightning-record-picker>
+                            </div>
+                            <div class="slds-col search-btn-col">
+                                <lightning-button
+                                    label="検索"
+                                    variant="neutral"
+                                    onclick={openShibuEndModal}
+                                    class="custom-search-btn"
+                                    disabled={isShibuDisabled}
+                                ></lightning-button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="slds-col slds-size_6-of-12 slds-grow slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control custom-readonly-box">
+                            <div class="slds-form-element__static">{shibuDataEnd.Jims_Sibu_Name__c}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 従事場所No. -->
+            <div class="slds-grid slds-gutters slds-p-top_xx-small">
+                <div class="slds-col slds-size_5-of-12 slds-grid slds-gutters_xx-small">
+                    <!-- エラー時に赤枠にするため、class にバインド変数を適用 -->
+                    <div class={bashoStartFormClass}>
+                        <label class="slds-form-element__label">従事場所No.</label>
+                        <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
+                            <div class="slds-col">
+                                <lightning-record-picker
+                                    label="従事場所No."
+                                    variant="label-hidden"
+                                    object-api-name="Juji_Basyo_Master__c"
+                                    display-info={bashoDisplayInfo}
+                                    matching-info={bashoMatchingInfo}
+                                    value={bashoIdStart}
+                                    onchange={handleBashoStartChange}
+                                    data-id="bashoStart"
+                                ></lightning-record-picker>
+                            </div>
+                            <div class="slds-col search-btn-col">
+                                <lightning-button
+                                    label="検索"
+                                    variant="neutral"
+                                    onclick={openBashoStartModal}
+                                    class="custom-search-btn"
+                                ></lightning-button>
+                            </div>
+                        </div>
+                        <!-- カスタムエラーメッセージ表示領域 -->
+                        <template if:true={bashoStartErrorMsg}>
+                            <div class="slds-form-element__help">{bashoStartErrorMsg}</div>
+                        </template>
+                    </div>
+
+                    <div class="slds-col slds-size_6-of-12 slds-grow slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control custom-readonly-box">
+                            <div class="slds-form-element__static">{bashoDataStart.JujM_Juji_Basyo_Name__c}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="slds-col slds-grow-none slds-p-horizontal_x-small slds-form-element">
+                    <label class="slds-form-element__label"> </label>
+                    <div
+                        class="slds-form-element__control slds-grid slds-grid_vertical-align-center"
+                        style="height: 32px"
+                    >
+                        <span>～</span>
+                    </div>
+                </div>
+
+                <div class="slds-col slds-size_5-of-12 slds-grid slds-gutters_xx-small">
+                    <div class="slds-col slds-size_6-of-12 slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control slds-grid slds-gutters_xx-small">
+                            <div class="slds-col">
+                                <lightning-record-picker
+                                    label="従事場所No. 終了"
+                                    variant="label-hidden"
+                                    object-api-name="Juji_Basyo_Master__c"
+                                    display-info={bashoDisplayInfo}
+                                    matching-info={bashoMatchingInfo}
+                                    value={bashoIdEnd}
+                                    onchange={handleBashoEndChange}
+                                    data-id="bashoEnd"
+                                ></lightning-record-picker>
+                            </div>
+                            <div class="slds-col search-btn-col">
+                                <lightning-button
+                                    label="検索"
+                                    variant="neutral"
+                                    onclick={openBashoEndModal}
+                                    class="custom-search-btn"
+                                ></lightning-button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="slds-col slds-size_6-of-12 slds-grow slds-form-element">
+                        <label class="slds-form-element__label"> </label>
+                        <div class="slds-form-element__control custom-readonly-box">
+                            <div class="slds-form-element__static">{bashoDataEnd.JujM_Juji_Basyo_Name__c}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 実施年度 -->
+            <div class="slds-grid slds-gutters slds-p-top_xx-small">
+                <div class="slds-col slds-size_3-of-12 slds-form-element">
+                    <label class="slds-form-element__label">実施年度</label>
+                    <!-- ★修正: 垂直中央揃え(center)から上端揃え(start)に変更し、エラー文字列が表示されても入力枠が押し上げられないようにする -->
+                    <div class="slds-form-element__control slds-grid slds-grid_vertical-align-start">
+                        <lightning-input
+                            type="text"
+                            variant="label-hidden"
+                            name="jisshiNendoStart"
+                            value={jisshiNendoStart}
+                            onchange={handleInputChange}
+                            onblur={handleNendoBlur}
+                            data-id="jisshiNendoStart"
+                            style="flex: 1"
+                            maxlength="4"
+                        ></lightning-input>
+                        <!-- ★修正: ～を囲むdivの高さを入力枠と同じ32pxに固定し、文字を中央に配置する -->
+                        <div
+                            class="slds-col slds-grow-none slds-p-horizontal_small"
+                            style="height: 32px; display: flex; align-items: center"
+                        >
+                            <span>～</span>
+                        </div>
+                        <lightning-input
+                            type="text"
+                            variant="label-hidden"
+                            name="jisshiNendoEnd"
+                            value={jisshiNendoEnd}
+                            onchange={handleInputChange}
+                            data-id="jisshiNendoEnd"
+                            style="flex: 1"
+                            maxlength="4"
+                        ></lightning-input>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- フッターアクションボタン -->
+        <div class="slds-grid slds-grid_align-spread slds-p-top_x-large footer-action slds-m-top_large">
+            <div class="slds-grid">
+                <div class="btn-box slds-m-right_x-small">
+                    <lightning-button
+                        variant="brand"
+                        label="CSV出力"
+                        onclick={handleCsvOutput}
+                        stretch
+                    ></lightning-button>
+                </div>
+                <div class="btn-box">
+                    <lightning-button
+                        variant="brand"
+                        label="CSV出力（従事可能日）"
+                        onclick={handleCsvOutputKanoNichi}
+                        stretch
+                    ></lightning-button>
+                </div>
+            </div>
+            <div class="slds-grid">
+                <div class="btn-box slds-m-right_x-small">
+                    <lightning-button
+                        variant="brand-outline"
+                        label="クリア"
+                        onclick={handleClearClick}
+                        stretch
+                    ></lightning-button>
+                </div>
+                <div class="btn-box">
+                    <lightning-button variant="brand" label="戻る" onclick={handleBackClick} stretch></lightning-button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 各種検索用サブ画面（モーダル）の呼び出しエリア -->
+    <!-- ========================================================= -->
+
+    <!-- 従事事業検索サブ画面 -->
+    <template if:true={isJigyoModalOpen}>
+        <c-juj_-jigyo-kensaku
+            is-search-modal-open={isJigyoModalOpen}
+            initial-params={searchModalInitialParams}
+            z-index-level="1"
+            onclose={handleJigyoModalClose}
+            onselect={handleSearchModalSelect}
+        ></c-juj_-jigyo-kensaku>
+    </template>
+
+    <!-- 支部検索サブ画面 -->
+    <template if:true={isShibuModalOpen}>
+        <c-juj_-shibu-kensaku
+            is-search-modal-open={isShibuModalOpen}
+            initial-params={searchModalInitialParams}
+            z-index-level="1"
+            onclose={handleShibuModalClose}
+            onselect={handleShibuSearchModalSelect}
+        ></c-juj_-shibu-kensaku>
+    </template>
+
+    <!-- 従事場所検索サブ画面 -->
+    <template if:true={isBashoModalOpen}>
+        <c-juj_-basho-kensaku
+            is-search-modal-open={isBashoModalOpen}
+            initial-params={searchModalInitialParams}
+            z-index-level="1"
+            onclose={handleBashoModalClose}
+            onselect={handleBashoSearchModalSelect}
+        ></c-juj_-basho-kensaku>
+    </template>
+
+    <!-- カスタム確認ダイアログ -->
+    <template if:true={isModalOpen}>
+        <section role="dialog" tabindex="-1" aria-modal="true" class="slds-modal slds-fade-in-open">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <h2 class="slds-modal__title slds-hyphenate">{label}</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium slds-text-align_center">
+                    <p>{message}</p>
+                </div>
+                <footer class="slds-modal__footer">
+                    <div class="slds-grid slds-grid_align-center slds-gutters">
+                        <div class="slds-col">
+                            <lightning-button variant="brand" label="はい" onclick={handleYes}></lightning-button>
+                        </div>
+                        <div class="slds-col">
+                            <lightning-button label="いいえ" onclick={handleNo}></lightning-button>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+    <!-- ★ データ取得・CSV生成中のフルスクリーンローディング -->
+    <template if:true={isExporting}>
+        <div class="slds-spinner_container slds-is-fixed">
+            <div role="status" class="slds-spinner slds-spinner_large slds-spinner_brand">
+                <span class="slds-assistive-text">Loading</span>
+                <div class="slds-spinner__dot-a"></div>
+                <div class="slds-spinner__dot-b"></div>
+            </div>
+            <!-- プログレス状態表示 -->
+            <div
+                class="slds-text-align_center slds-text-heading_small"
+                style="position: absolute; top: 60%; width: 100%; color: #000; font-weight: bold"
+            >
+                {exportStatus}
+            </div>
+        </div>
+    </template>
+</template>

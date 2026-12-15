@@ -30,6 +30,7 @@
 | `apex/vol/juj_csv_vol_delete_registered.apex` | 削除（繰り返し）| 大量データで CSV 登録した従事事業 9970001～ のみ削除（会員・マスタは残す）|
 | `apex/vol/juj_csv_vol_delete_all.apex` | 削除（繰り返し）| 大量データをすべて削除（会員・マスタを含む）|
 | `apex/check/juj_csv_object_check.apex`・`object_check2.apex`・`master_check.apex` | 確認（読み取りのみ）| オブジェクト定義・選択リスト・マスタ項目の確認（設計時の調査用。ログを `#CHK#`・`#CHK2#` で絞り込む）|
+| `apex/check/juj_csv_basyo_demo.apex` | 確認（登録はロールバック）| 従事場所マスタのトリガの前提（税理士会・同じ支部コードの支部）を表示し、試しに登録して結果を出す（ログを `#DEMO#` で絞り込む）|
 
 ### (2) 取り込むファイル（`data/`）
 

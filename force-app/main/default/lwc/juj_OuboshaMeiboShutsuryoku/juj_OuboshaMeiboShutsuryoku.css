@@ -1,0 +1,119 @@
+/* 全体の外枠コンテナ（白背景と枠線） */
+.container {
+    background-color: #ffffff;
+    border: 1px solid #dddbda;
+    border-radius: 0.25rem;
+}
+
+/* 画面タイトル */
+.title-header {
+    font-weight: bold;
+    line-height: 1.2;
+    padding-bottom: 0.5rem; /* 文字と下線の間の余白 */
+    border-bottom: 1px solid #706e6b;
+    margin-bottom: 1rem; /* 下線と下部入力フォームとの余白 */
+}
+
+/* ★ 読み取り専用の下划線表示枠（高度対斉・右側伸展・統一式様） */
+.custom-readonly-box {
+    background-color: #ffffff; /* 統一式様：白色背景 */
+    border: none;
+    border-bottom: 1px solid #dddbda; /* 下划線表示 */
+    border-radius: 0; /* 保持下划線平整 */
+
+    /* 1. 高度と垂直対斉の調整（32px標準高さに合わせる） */
+    height: 32px;
+    min-height: 32px;
+    display: flex;
+    align-items: flex-end; /* 文字を下線に密着させる */
+    padding-bottom: 4px;
+    padding-left: 4px;
+    padding-right: 4px;
+    box-sizing: border-box;
+
+    /* 2. 右側領域いっぱいに伸ばす設定 */
+    width: 100%;
+    flex: 1;
+}
+
+/* ★ 内部文字の溢れ防止およびフォントサイズ統一 */
+.custom-readonly-box .slds-form-element__static {
+    width: 100%;
+    font-size: 0.8125rem; /* SLDS標準テキストサイズ */
+    color: #181818;
+    white-space: nowrap; /* 改行防止 */
+    overflow: hidden; /* はみ出し非表示 */
+    text-overflow: ellipsis; /* 長い場合は「...」表示 */
+    line-height: 1.2;
+}
+
+/* ラベルの文字色指定（SLDS標準の文字色に固定） */
+:host {
+    --sds-c-input-label-color: #3e3e3c;
+    --sds-c-combobox-label-color: #3e3e3c;
+    --sds-c-input-label-font-size: 0.75rem;
+}
+
+/* 登録ボタンエリアの境界線と余白 */
+.footer-action {
+    border-top: 1px solid #dddbda;
+    margin-top: 1rem;
+}
+
+/* アクションボタン群のボタン幅を統一 */
+.btn-box {
+    min-width: 140px;
+}
+
+/* 戻るボタンの青枠・青字スタイル（Salesforce標準の青色を使用） */
+.custom-blue-btn {
+    --slds-c-button-neutral-color-border: #0176d3;
+    --slds-c-button-neutral-color-text: #0176d3;
+}
+
+.custom-blue-btn:hover {
+    --slds-c-button-neutral-color-border-hover: #005fb2;
+    --slds-c-button-neutral-color-text-hover: #005fb2;
+}
+
+/* 検索ボタンの文字折れ防止・横幅固定 */
+.custom-search-btn {
+    white-space: nowrap;
+    --slds-c-button-neutral-color-text: #0176d3;
+    --slds-c-button-neutral-color-border: #dddbda;
+}
+
+/* ボタン容器の横幅確保 */
+.search-btn-col {
+    min-width: 60px;
+    flex-grow: 0;
+    flex-shrink: 0;
+}
+
+/* ========================================================= */
+/* ★ 検索結果一覧エリア用のカスタムスタイル */
+/* ========================================================= */
+
+/* 検索結果ヘッダーのスタイル */
+.custom-result-header {
+    background-color: #f3f3f3;
+    border-top: 1px solid #dddbda;
+    border-left: 1px solid #dddbda;
+    border-right: 1px solid #dddbda;
+    border-radius: 0.25rem 0.25rem 0 0;
+}
+
+/* 検索結果のデータテーブルをスクロール可能にするためのコンテナ設定 */
+.datatable-container {
+    height: 350px;
+    width: 100%;
+    background-color: #ffffff;
+}
+
+/* テーブル周りのボーダーをヘッダーとシームレスに繋げる */
+.custom-datatable-border {
+    border-bottom: 1px solid #dddbda;
+    border-left: 1px solid #dddbda;
+    border-right: 1px solid #dddbda;
+    border-radius: 0 0 0.25rem 0.25rem;
+}
