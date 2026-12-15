@@ -34,15 +34,18 @@ const MSG_NO_DATA = '該当するデータが存在しません。';
 // ファイル名（設計書 4.）
 const FILE_NAME_MEIBO = '応募者名簿.csv';
 const FILE_NAME_KANONICHI = '応募者名簿（従事可能日）.csv';
+// CSV の先頭に付ける BOM（Excel で UTF-8 として開くため。見えない文字のため文字コードで書く）
+const BOM = String.fromCharCode(0xfeff);
 
 const formatYYYYMMDD = (dateStr) => {
     if (!dateStr) return '';
     return String(dateStr).substring(0, 10).replace(/-/g, '');
 };
 
+// 前後の空白を除いて、先頭を 0 で埋めて len 桁にする（Apex の pad と同じ）
 const padZero = (val, len) => {
-    if (val === null || val === undefined || val === '') return ''.padStart(len, '0');
-    return String(val).padStart(len, '0');
+    if (val === null || val === undefined) return ''.padStart(len, '0');
+    return String(val).trim().padStart(len, '0');
 };
 
 // 姓と名を全角空白でつなぐ（設計書 ■5 No.33・34。どちらかが空の場合は空白を入れない）
@@ -646,7 +649,7 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 '退会理由'
             ];
 
-            let csvContent = '﻿' + headers.join(',') + '\n';
+            let csvContent = BOM + headers.join(',') + '\n';
             const escapeCsv = (str) =>
                 str === null || str === undefined || str === '' ? '""' : `"${String(str).replace(/"/g, '""')}"`;
 
@@ -878,7 +881,7 @@ export default class Juj_OuboshaMeiboShutsuryoku extends LightningElement {
                 '退会理由'
             ];
 
-            let csvContent = '﻿' + headers.join(',') + '\n';
+            let csvContent = BOM + headers.join(',') + '\n';
             const escapeCsv = (str) =>
                 str === null || str === undefined || str === '' ? '""' : `"${String(str).replace(/"/g, '""')}"`;
 

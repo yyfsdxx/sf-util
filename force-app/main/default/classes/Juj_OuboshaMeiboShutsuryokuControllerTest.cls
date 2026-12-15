@@ -29,7 +29,9 @@ private class Juj_OuboshaMeiboShutsuryokuControllerTest {
         Juji_Jigyo__c j4 = newJigyo('0000001', '2025', '事業4', shibu1.Id, bs1.Id);
         insert new List<Juji_Jigyo__c>{ j1, j2, j3, j4 };
 
-        Contact m1 = new Contact(Kaii_Toroku_No__c = '1000001', LastName = '山田', FirstName = '太郎', AccountId = shibu1.Id, Kaii_Sibu__c = shibu1.Id);
+        // 会員：所属事務所・法人（AccountId）の所属税理士会＝テストの税理士会
+        Contact m1 = new Contact(Kaii_Toroku_No__c = '1000001', LastName = '山田', FirstName = '太郎', AccountId = shibu1.Id, Kaii_Sibu__c = shibu1.Id,
+            Kaii_Jimusyo_Tel_No__c = '03-0000-0001');
         insert m1;
         Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = '9000001', SouM_Sodanin_Name__c = '山田 一郎');
         insert s1;
@@ -158,6 +160,35 @@ private class Juj_OuboshaMeiboShutsuryokuControllerTest {
         Assert.areEqual(0, Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(params('', '2026'), null).size());
     }
 
+    // ==================== 会員（共有を無視して取得）====================
+    // 所属税理士会があるユーザ：同じ税理士会の会員の情報を取得する（CSV出力・CSV出力（従事可能日））
+    @IsTest
+    static void members_sameKai() {
+        Juj_OuboshaMeiboShutsuryokuController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '近畿税理士会'].Id;
+        for (Juji_Jigyo_Oubo__c r : Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(params('2026', '2026'), null)) {
+            if (r.Oubo_Kaiin__c != null) {
+                Assert.areEqual('山田', r.Oubo_Kaiin__r.LastName);
+                Assert.areEqual('03-0000-0001', r.Oubo_Kaiin__r.Kaii_Jimusyo_Tel_No__c);
+                Assert.areEqual('001', r.Oubo_Kaiin__r.Kaii_Sibu_Code__c);
+            } else {
+                Assert.areEqual('山田 一郎', r.Oubo_Soudanin_Master__r.SouM_Sodanin_Name__c);
+            }
+        }
+        for (Juji_Jigyo_Oubo_Meisai__c r : Juj_OuboshaMeiboShutsuryokuController.getCsvKanoNichiChunk(params('2026', '2026'), null)) {
+            Assert.areEqual('太郎', r.Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__r.FirstName);
+        }
+    }
+
+    // 別の税理士会のユーザ：共有を無視した取得は行わない（共有に従って取得した値のまま）
+    @IsTest
+    static void members_otherKai() {
+        Account otherKai = new Account(Name = '東京税理士会', Jims_Sibu_Code__c = '000', Jims_Sibu_Name__c = '別の税理士会', Jims_sibu_kubun__c = '0');
+        insert otherKai;
+        Juj_OuboshaMeiboShutsuryokuController.kaiIdForTest = otherKai.Id;
+        List<Juji_Jigyo_Oubo__c> rows = Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(params('2026', '2026'), null);
+        Assert.areEqual(4, rows.size());
+    }
+
     // ==================== CSV出力（従事可能日）====================
     // 明細ごとに取得（同じ日のまとめは LWC）。応募の Id を返す
     @IsTest
@@ -193,6 +224,7 @@ private class Juj_OuboshaMeiboShutsuryokuControllerTest {
     @IsTest
     static void padAndInRange() {
         Assert.areEqual('0000099', Juj_OuboshaMeiboShutsuryokuController.pad('99', 7));
+        Assert.areEqual('0000099', Juj_OuboshaMeiboShutsuryokuController.pad(' 99 ', 7));
         Assert.areEqual('', Juj_OuboshaMeiboShutsuryokuController.pad(null, 7));
         Assert.isTrue(Juj_OuboshaMeiboShutsuryokuController.inRange('99', '2', '0000099', 7));
         Assert.isFalse(Juj_OuboshaMeiboShutsuryokuController.inRange('99', '100', '', 7));

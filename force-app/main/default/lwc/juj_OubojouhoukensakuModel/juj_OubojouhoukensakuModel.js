@@ -328,6 +328,8 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
             this.sortBy = undefined;
             this.sortDirection = undefined;
         } catch (error) {
+            // 最大表示件数超過等のエラーは、前回の検索結果をクリアする
+            this.searchData = [];
             this.showError(error);
         } finally {
             this.isLoading = false;

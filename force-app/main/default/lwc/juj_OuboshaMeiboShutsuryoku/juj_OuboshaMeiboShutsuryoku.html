@@ -276,7 +276,8 @@
             <!-- 4. 実施年度 -->
             <div class="slds-grid slds-gutters slds-p-top_xx-small">
                 <div class="slds-col slds-size_3-of-12 slds-form-element">
-                    <label class="slds-form-element__label">実施年度</label>
+                    <!-- 必須項目（設計書 ■3 No.19・20） -->
+                    <label class="slds-form-element__label"><abbr class="slds-required" title="必須">*</abbr>実施年度</label>
                     <!-- ★修正: 垂直中央揃え(center)から上端揃え(start)に変更し、エラー文字列が表示されても入力枠が押し上げられないようにする -->
                     <div class="slds-form-element__control slds-grid slds-grid_vertical-align-start">
                         <lightning-input
@@ -350,13 +351,13 @@
 
     <!-- ========================================================= -->
     <!-- 各種検索用サブ画面（モーダル）の呼び出しエリア -->
+    <!-- initial-params は渡さない（子画面の既定値を使う。14 共通検索子画面 呼出し仕様） -->
     <!-- ========================================================= -->
 
     <!-- 従事事業検索サブ画面 -->
     <template if:true={isJigyoModalOpen}>
         <c-juj_-jigyo-kensaku
             is-search-modal-open={isJigyoModalOpen}
-            initial-params={searchModalInitialParams}
             z-index-level="1"
             onclose={handleJigyoModalClose}
             onselect={handleSearchModalSelect}
@@ -367,7 +368,6 @@
     <template if:true={isShibuModalOpen}>
         <c-juj_-shibu-kensaku
             is-search-modal-open={isShibuModalOpen}
-            initial-params={searchModalInitialParams}
             z-index-level="1"
             onclose={handleShibuModalClose}
             onselect={handleShibuSearchModalSelect}
@@ -378,7 +378,6 @@
     <template if:true={isBashoModalOpen}>
         <c-juj_-basho-kensaku
             is-search-modal-open={isBashoModalOpen}
-            initial-params={searchModalInitialParams}
             z-index-level="1"
             onclose={handleBashoModalClose}
             onselect={handleBashoSearchModalSelect}

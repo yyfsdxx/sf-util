@@ -24,6 +24,15 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         'SYSTEM-5104',
         '{0}(From)は{0}(To)以下の値を入力してください。'
     };
+    // 検索結果の最大表示件数。超える場合はエラー（2026/12/15）。テストでは件数を変更する
+    @TestVisible
+    private static Integer maxRows = 1000;
+    // 最大表示件数超過のメッセージ（{メッセージID, 文言}）【要確認】ID は暫定
+    @TestVisible
+    private static final List<String> E_TOO_MANY = new List<String>{
+        'JUJ082-E001',
+        '検索結果が最大表示件数を超えています。条件を絞り込んで再検索してください。'
+    };
     @TestVisible
     private static final String LABEL_UKETUKE_NO = '受付番号';
     @TestVisible
@@ -124,8 +133,15 @@ public with sharing class Juj_OubojouhoukensakuModelController {
                 return new List<Map<String, Object>>();
             }
 
+            // 最大表示件数＋1件まで取得し、超える場合はエラー
+            List<Juji_Jigyo_Oubo__c> apps = selectApplications(jigyo, cond);
+            if (apps.size() > maxRows) {
+                JujiOboException tooMany = new JujiOboException(E_TOO_MANY[1]);
+                tooMany.messageId = E_TOO_MANY[0];
+                throw tooMany;
+            }
             List<Map<String, Object>> rows = new List<Map<String, Object>>();
-            for (Juji_Jigyo_Oubo__c app : selectApplications(jigyo, cond)) {
+            for (Juji_Jigyo_Oubo__c app : apps) {
                 rows.add(toMap(toRow(app)));
             }
             return rows;
@@ -267,7 +283,8 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             ' Oubo_Soudanin_Master__c, Oubo_Soudanin_Master__r.SouM_Sodanin_No__c, Oubo_Soudanin_Master__r.SouM_Sodanin_Name__c' +
             ' FROM Juji_Jigyo_Oubo__c' +
             ' WHERE ' + String.join(wheres, ' AND ') +
-            ' ORDER BY Oubo_Uketuke_No__c ASC NULLS FIRST, Id ASC';
+            ' ORDER BY Oubo_Uketuke_No__c ASC NULLS FIRST, Id ASC' +
+            ' LIMIT ' + (maxRows + 1);
         return Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE);
     }
 

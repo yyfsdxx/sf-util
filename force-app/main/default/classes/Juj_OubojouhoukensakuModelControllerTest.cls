@@ -286,6 +286,25 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         Assert.areEqual(0, search(c).size());
     }
 
+    // 検索結果が最大表示件数を超える場合はエラー（テストデータは3件。最大表示件数を2件にする）
+    @IsTest
+    static void search_overMaxRows_error() {
+        Juj_OubojouhoukensakuModelController.maxRows = 2;
+        try {
+            search(cond());
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_OubojouhoukensakuModelController.E_TOO_MANY[1], e.getMessage());
+        }
+    }
+
+    // 検索結果が最大表示件数と同じ場合はエラーにならない
+    @IsTest
+    static void search_equalMaxRows_ok() {
+        Juj_OubojouhoukensakuModelController.maxRows = 3;
+        Assert.areEqual(3, search(cond()).size(), '最大表示件数ちょうどは表示すること');
+    }
+
     // 受付番号の範囲逆転はエラー
     @IsTest
     static void search_uketukeNoRangeReversed_error() {

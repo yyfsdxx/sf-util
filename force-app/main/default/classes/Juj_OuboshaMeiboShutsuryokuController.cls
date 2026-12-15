@@ -2,6 +2,9 @@
  * 応募者名簿CSV出力（LWC juj_OuboshaMeiboShutsuryoku）のコントローラ
  * 抽出条件（実施年度・従事事業No.・従事場所No.・支部コード）はすべて従事事業の項目のため、
  * 先に条件に合う従事事業を絞り込み（番号は 0 埋して比較する）、その従事事業の応募・応募明細を取得する
+ * ※ 参照範囲は共有設定に従う（従事事業・応募・応募明細は with sharing）。
+ *   ただし会員は共有で支部ごとに参照が限られ、他支部の会員も自支部の事業に応募できるため、
+ *   会員の情報は共有を無視して取得し、ログインユーザの所属税理士会の会員に限る（応募登録 Juj_JigyoOboTourokuController と同じ）
  */
 public with sharing class Juj_OuboshaMeiboShutsuryokuController {
 
@@ -12,6 +15,13 @@ public with sharing class Juj_OuboshaMeiboShutsuryokuController {
     private static final Integer LEN_JIGYO = 7;
     private static final Integer LEN_SIBU = 3;
     private static final Integer LEN_BASYO = 10;
+
+    // 会員の取得項目（CSV に出力する項目。設計書 ■5 5.1 No.33〜47、5.2 No.19〜33）
+    private static final String MEMBER_FIELDS = 'Id, LastName, FirstName, ' +
+        'Kaii_Kaiin_Name_Furigana_Sei__c, Kaii_Kaiin_Name_Furigana_Mei__c, Kaii_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c, ' +
+        'Kaii_Jimusyo_Yubin_No__c, Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Name__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, ' +
+        'Kaii_Zeirisi_Kubun__c, Kaii_Taikai_Nengapi__c, Kaii_Taikai_Riyu__c, Kaii_Oya_Zeirisi_Toroku_No__c, ' +
+        'Kaii_Hojin_No__c, Kaii_Hojin_No_Edaban__c';
 
     // CSV出力：従事事業応募の取得項目（設計書 ■5 5.1）
     private static final String OUBO_FIELDS = 'Id, ' +
@@ -100,7 +110,9 @@ public with sharing class Juj_OuboshaMeiboShutsuryokuController {
         String query = 'SELECT ' + OUBO_FIELDS + ' FROM Juji_Jigyo_Oubo__c WHERE Oubo_Juji_Jigyo__c IN :jigyoIds'
             + (lastRecordId != null ? ' AND Id > :lastRecordId' : '')
             + ' ORDER BY Id ASC LIMIT ' + CHUNK_SIZE;
-        return Database.query(query);
+        List<Juji_Jigyo_Oubo__c> oubos = Database.query(query);
+        setMembers(oubos);
+        return oubos;
     }
 
     /**
@@ -116,7 +128,15 @@ public with sharing class Juj_OuboshaMeiboShutsuryokuController {
         String query = 'SELECT ' + MEISAI_FIELDS + ' FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_Meisa_Juji_Jigyo__c IN :jigyoIds'
             + (lastRecordId != null ? ' AND Id > :lastRecordId' : '')
             + ' ORDER BY Id ASC LIMIT ' + CHUNK_SIZE;
-        return Database.query(query);
+        List<Juji_Jigyo_Oubo_Meisai__c> meisais = Database.query(query);
+        List<Juji_Jigyo_Oubo__c> oubos = new List<Juji_Jigyo_Oubo__c>();
+        for (Juji_Jigyo_Oubo_Meisai__c meisai : meisais) {
+            if (meisai.Oubo_Meisa_Juji_Jigyo_Oubo__r != null) {
+                oubos.add(meisai.Oubo_Meisa_Juji_Jigyo_Oubo__r);
+            }
+        }
+        setMembers(oubos);
+        return meisais;
     }
 
     /**
@@ -144,6 +164,63 @@ public with sharing class Juj_OuboshaMeiboShutsuryokuController {
         return jigyoIds;
     }
 
+    // ==================== 会員（共有を無視して取得）====================
+    // ログインユーザの所属税理士会（共通部品 Juj_CommonController.getLoginUserInfo().kaiId。内部ユーザ等は null）
+    // 1トランザクション内で1回だけ取得する
+    @TestVisible
+    private static String kaiIdForTest; // テスト用（外部ユーザを作成せずに所属税理士会を指定する）
+    private static Boolean kaiIdLoaded = false;
+    private static String loginKaiId;
+
+    private static String loginUserKaiId() {
+        if (Test.isRunningTest() && kaiIdForTest != null) {
+            return kaiIdForTest;
+        }
+        if (!kaiIdLoaded) {
+            loginKaiId = Juj_CommonController.getLoginUserInfo().kaiId;
+            kaiIdLoaded = true;
+        }
+        return loginKaiId;
+    }
+
+    // 共有を無視する検索（会員の検索のみに使う。条件に必ずログインユーザの所属税理士会を含めること）
+    private without sharing class CrossQuery {
+        List<Contact> members(String soql, Map<String, Object> binds) {
+            return (List<Contact>) Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
+        }
+    }
+
+    // 応募の会員の情報（Oubo_Kaiin__r）を、共有を無視して取得した会員で置き換える
+    // 会員は共有で支部ごとに参照が限られ、他支部の会員は with sharing では会員の項目が取得できないため。
+    // ログインユーザの所属税理士会の会員（所属事務所・法人の所属税理士会）に限る。
+    // 所属税理士会がないユーザ（内部ユーザ等）は、共有に従って取得した値のままとする
+    private static void setMembers(List<Juji_Jigyo_Oubo__c> oubos) {
+        String kaiId = loginUserKaiId();
+        if (kaiId == null) {
+            return;
+        }
+        Set<Id> memberIds = new Set<Id>();
+        for (Juji_Jigyo_Oubo__c oubo : oubos) {
+            if (oubo.Oubo_Kaiin__c != null) {
+                memberIds.add(oubo.Oubo_Kaiin__c);
+            }
+        }
+        if (memberIds.isEmpty()) {
+            return;
+        }
+        Map<Id, Contact> members = new Map<Id, Contact>(new CrossQuery().members(
+            'SELECT ' + MEMBER_FIELDS + ' FROM Contact WHERE Id IN :memberIds AND Account.Jims_Shozoku_Zerisikai__c = :kaiId',
+            new Map<String, Object>{ 'memberIds' => memberIds, 'kaiId' => kaiId }
+        ));
+        for (Juji_Jigyo_Oubo__c oubo : oubos) {
+            Contact member = members.get(oubo.Oubo_Kaiin__c);
+            if (member != null) {
+                oubo.putSObject('Oubo_Kaiin__r', member);
+            }
+        }
+    }
+
+    // ==================== 0 埋め・範囲判定 ====================
     // From・To の範囲に入るか（0 埋めした値で比較。From・To が空の場合はその側の条件なし）
     @TestVisible
     private static Boolean inRange(String value, String fromValue, String toValue, Integer len) {
