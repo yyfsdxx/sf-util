@@ -15,7 +15,7 @@
 Id SIBU_ACCOUNT_ID = '001BE00000db7DmYAI'; // 支部ユーザーが所属する支部（事務所・法人）
 Id ZEIRISIKAI_ID = '001BE00000UrghOYAR'; // 近畿税理士会（支部の所属税理士会と一致すること）
 // 登録するレコードの所有者（User Id）。null の場合は実行ユーザー。共有が所有者で決まる場合に、支部ユーザーの User Id を指定する
-// 所有者項目がないオブジェクト（主従関係の子）には設定しない
+// 所有者項目がないオブジェクト（主従関係の子）と会員（MX1）には設定しない
 Id OWNER_ID = null;
 
 // ---------- テストデータのキー（juj_meibo_sibu_delete.apex と同じ値にすること）----------
@@ -132,7 +132,7 @@ Contact mx1 = new Contact(Kaii_Toroku_No__c = KAIIN_NO, LastName = KAIIN_LAST, F
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボ', Kaii_Kaiin_Name_Furigana_Mei__c = 'ジシブ',
     Kaii_Jimusyo_Yubin_No__c = '530-0001', Kaii_Jimusyo_Syozaiti__c = '大阪府大阪市名簿自支部1-1', Kaii_Jimusyo_Name__c = '名簿自支部税理士事務所',
     Kaii_Jimusyo_Tel_No__c = '06-1000-0001');
-setOwners(new List<SObject>{ mx1 }, OWNER_ID);
+// 会員は所有者を設定しない（外部ユーザーが関連付いた実際の支部に所属するため、所有者を変更できない）
 Database.insert(new List<Contact>{ mx1 }, allowDup);
 
 // ---------- 応募 ----------
