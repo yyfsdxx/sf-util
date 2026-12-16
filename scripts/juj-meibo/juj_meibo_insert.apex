@@ -33,6 +33,14 @@ List<List<String>> JIGYO_DEFS = new List<List<String>>{
 Boolean USE_SHORT_NO = true;
 // 税理士会（支部の所属税理士会・従事場所マスタの税理士会。入力規則で同じにする）：dev1 の近畿税理士会。org が異なる場合は変更する
 Id ZEIRISIKAI_ID = '001BE00000UrghOYAR';
+// 登録するレコードの所有者（User Id）。null の場合は実行ユーザー。共有が所有者で決まる場合に、テストするユーザーを指定する
+// 所有者項目がないオブジェクト（主従関係の子）には設定しない
+Id OWNER_ID = null;
+
+// ---------- 所有者の確認 ----------
+if (OWNER_ID != null && [SELECT COUNT() FROM User WHERE Id = :OWNER_ID AND IsActive = true] == 0) {
+    throw new IllegalArgumentException('OWNER_ID（' + OWNER_ID + '）は有効なユーザーではありません。');
+}
 
 // ---------- 既存データの確認（キーが一致するデータがある場合は登録しない）----------
 Set<String> jigyoNos = new Set<String>();
@@ -79,6 +87,7 @@ for (Integer i = 0; i < SIBU_CODES.size(); i++) {
     sibus.add(new Account(Name = SIBU_ACCOUNT_NAMES[i], Jims_Sibu_Code__c = SIBU_CODES[i], Jims_Sibu_Name__c = SIBU_NAMES[i],
         Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = ZEIRISIKAI_ID));
 }
+setOwners(sibus, OWNER_ID);
 insert sibus;
 
 // ---------- 2. 従事場所マスタ（支部コードは従事事業の支部と同じにする：入力規則）----------
@@ -95,6 +104,7 @@ List<Juji_Basyo_Master__c> basyoInserts = new List<Juji_Basyo_Master__c>();
 for (Juji_Basyo_Master__c b : basyos) {
     if (b != null) basyoInserts.add(b);
 }
+setOwners(basyoInserts, OWNER_ID);
 insert basyoInserts;
 
 // ---------- 3. 従事事業 ----------
@@ -135,6 +145,7 @@ for (List<String> d : JIGYO_DEFS) {
     }
     jigyo.put(d[0], j);
 }
+setOwners(jigyo.values(), OWNER_ID);
 insert jigyo.values();
 
 // ---------- 4. 会員（Contact。個人会員）----------
@@ -163,16 +174,20 @@ Contact m4 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[3], LastName = '名簿', 
 // 名なし・支部(参照)なし・その他空
 Contact m5 = new Contact(Kaii_Toroku_No__c = KAIIN_NOS[4], LastName = '名簿五郎', AccountId = sibus[0].Id,
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボゴロウ');
-Database.insert(new List<Contact>{ m1, m2, m3, m4, m5 }, allowDup);
+List<Contact> newMembers = new List<Contact>{ m1, m2, m3, m4, m5 };
+setOwners(newMembers, OWNER_ID);
+Database.insert(newMembers, allowDup);
 
 // ---------- 5. 相談員マスタ ----------
 Soudanin_Master__c s1 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[0], SouM_Sodanin_Name__c = '名簿 花子',
-    SouM_Sodanin_Name_Furigana__c = 'メイボ ハナコ', SouM_Jimusyo_Yubin_No__c = '600-0011', SouM_Jimusyo_Jusyo__c = '京都府京都市相談1-1',
+    SouM_Sodanin_Name_Furigana__c = 'メイボ ハナコ', SouM_Jimusyo_Yubin_No__c = '141-0001', SouM_Jimusyo_Jusyo__c = '京都府京都市相談1-1',
     SouM_Jimusyo_Tel_No__c = '075-300-0011', SouM_Jimusyo_Fax_No__c = '075-300-1011', SouM_Kojin_Hojin_Kubun__c = pl(Soudanin_Master__c.SouM_Kojin_Hojin_Kubun__c, '個人'));
 Soudanin_Master__c s2 = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NOS[1], SouM_Sodanin_Name__c = '名簿法人相談',
-    SouM_Sodanin_Name_Furigana__c = 'メイボホウジンソウダン', SouM_Jimusyo_Yubin_No__c = '600-0012', SouM_Jimusyo_Jusyo__c = '京都府京都市相談2-2',
+    SouM_Sodanin_Name_Furigana__c = 'メイボホウジンソウダン', SouM_Jimusyo_Yubin_No__c = '100-0001', SouM_Jimusyo_Jusyo__c = '京都府京都市相談2-2',
     SouM_Jimusyo_Tel_No__c = '075-300-0012', SouM_Kojin_Hojin_Kubun__c = pl(Soudanin_Master__c.SouM_Kojin_Hojin_Kubun__c, '法人'));
-Database.insert(new List<Soudanin_Master__c>{ s1, s2 }, allowDup);
+List<Soudanin_Master__c> newSodanins = new List<Soudanin_Master__c>{ s1, s2 };
+setOwners(newSodanins, OWNER_ID);
+Database.insert(newSodanins, allowDup);
 
 // ---------- 6. 従事事業応募 ----------
 // 登録順（Id の順）：J1 は OB1（M3）→ OB3（S1）→ OB4（M5）→ OB2（M1）→ OB5（S2）。登録番号の順と変えて並べ替えを確認する
@@ -211,6 +226,7 @@ if (USE_SHORT_NO) {
     ob13 = newOubo(jigyo.get('J7').Id, m4.Id, null, 1, 'Wed', null, '1');
     oubos.add(ob13);
 }
+setOwners(oubos, OWNER_ID);
 insert oubos;
 
 // ---------- 7. 従事事業応募明細（1 件＝1 時間帯）----------
@@ -232,8 +248,10 @@ List<Juji_Jigyo_Oubo_Meisai__c> meisais = new List<Juji_Jigyo_Oubo_Meisai__c>{
 if (USE_SHORT_NO) {
     meisais.add(newMeisai(ob13, '2026-11-03', '10:00', '11:00')); // OM11
 }
+setOwners(meisais, OWNER_ID);
 insert meisais;
 
+System.debug(LoggingLevel.ERROR, '所有者：' + (OWNER_ID == null ? '実行ユーザー' : String.valueOf(OWNER_ID)));
 System.debug(LoggingLevel.ERROR, '登録完了：支部 ' + sibus.size() + '、従事場所マスタ ' + basyoInserts.size() + '、従事事業 ' + jigyo.size()
     + '、会員 5、相談員 2、応募 ' + oubos.size() + '、応募明細 ' + meisais.size()
     + '。M3 の退会理由（数式）：' + [SELECT Kaii_Taikai_Riyu__c FROM Contact WHERE Id = :m3.Id].Kaii_Taikai_Riyu__c
@@ -242,6 +260,20 @@ System.debug(LoggingLevel.ERROR, '登録完了：支部 ' + sibus.size() + '、�
     + '。個人法人区分：S1＝' + s1.SouM_Kojin_Hojin_Kubun__c + '、S2＝' + s2.SouM_Kojin_Hojin_Kubun__c);
 
 // ==================== ヘルパー ====================
+// 所有者を設定する（userId が null の場合は何もしない＝実行ユーザー。所有者項目がないオブジェクト（主従の子）も何もしない）
+void setOwners(List<SObject> recs, Id userId) {
+    if (userId == null || recs == null || recs.isEmpty()) {
+        return;
+    }
+    Schema.SObjectField f = recs[0].getSObjectType().getDescribe().fields.getMap().get('OwnerId');
+    if (f == null || !f.getDescribe().isCreateable()) {
+        return;
+    }
+    for (SObject r : recs) {
+        if (r != null) r.put('OwnerId', userId);
+    }
+}
+
 // 選択リストの API 値を返す。value が API 値ならそのまま、表示ラベルなら対応する API 値（org の定義から取得する）。
 // ラベルの比較は括弧の全角・半角と空白の違いを無視する。見つからない場合は選択できる値の一覧を出して中断する
 String pl(Schema.SObjectField field, String value) {

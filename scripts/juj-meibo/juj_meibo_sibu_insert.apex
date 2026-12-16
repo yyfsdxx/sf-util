@@ -14,8 +14,9 @@
 // ---------- 設定 ----------
 Id SIBU_ACCOUNT_ID = '001BE00000db7DmYAI'; // 支部ユーザーが所属する支部（事務所・法人）
 Id ZEIRISIKAI_ID = '001BE00000UrghOYAR'; // 近畿税理士会（支部の所属税理士会と一致すること）
-// 支部ユーザーの User Id。共有が所有者で決まり、支部ユーザーに事業・応募が見えない場合だけ設定する（空なら実行ユーザーが所有者）
-Id SIBU_USER_ID = null;
+// 登録するレコードの所有者（User Id）。null の場合は実行ユーザー。共有が所有者で決まる場合に、支部ユーザーの User Id を指定する
+// 所有者項目がないオブジェクト（主従関係の子）には設定しない
+Id OWNER_ID = null;
 
 // ---------- テストデータのキー（juj_meibo_sibu_delete.apex と同じ値にすること）----------
 String BASYO_NO = '9820000001';
@@ -33,6 +34,11 @@ String KAIIN_FIRST = '自支部';
 String OTHER_KAIIN_NO = '8981002'; // M2（支部 982）
 String OTHER_SIBU_NAME = 'テスト名簿西支部Acc'; // SB2
 String SODANIN_NO = '9981001'; // S1
+
+// ---------- 所有者の確認 ----------
+if (OWNER_ID != null && [SELECT COUNT() FROM User WHERE Id = :OWNER_ID AND IsActive = true] == 0) {
+    throw new IllegalArgumentException('OWNER_ID（' + OWNER_ID + '）は有効なユーザーではありません。');
+}
 
 // ---------- 支部の確認 ----------
 Account sibu = [
@@ -83,7 +89,7 @@ allowDup.OptAllOrNone = true;
 // ---------- 従事場所マスタ（支部コードは支部と同じ：入力規則）----------
 Juji_Basyo_Master__c basyo = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = BASYO_NO, JujM_Juji_Basyo_Name__c = BASYO_NAME,
     JujM_Sibu_Code__c = sibu.Jims_Sibu_Code__c, JujM_Zeirishikai__c = ZEIRISIKAI_ID);
-setOwner(basyo, SIBU_USER_ID);
+setOwners(new List<SObject>{ basyo }, OWNER_ID);
 insert basyo;
 
 // ---------- 従事事業 ----------
@@ -116,9 +122,9 @@ for (List<String> d : JIGYO_DEFS) {
     }) {
         j.put(field, true);
     }
-    setOwner(j, SIBU_USER_ID);
     jigyo.put(d[0], j);
 }
+setOwners(jigyo.values(), OWNER_ID);
 insert jigyo.values();
 
 // ---------- 自支部の会員 MX1 ----------
@@ -126,6 +132,7 @@ Contact mx1 = new Contact(Kaii_Toroku_No__c = KAIIN_NO, LastName = KAIIN_LAST, F
     Kaii_Kaiin_Name_Furigana_Sei__c = 'メイボ', Kaii_Kaiin_Name_Furigana_Mei__c = 'ジシブ',
     Kaii_Jimusyo_Yubin_No__c = '530-0001', Kaii_Jimusyo_Syozaiti__c = '大阪府大阪市名簿自支部1-1', Kaii_Jimusyo_Name__c = '名簿自支部税理士事務所',
     Kaii_Jimusyo_Tel_No__c = '06-1000-0001');
+setOwners(new List<SObject>{ mx1 }, OWNER_ID);
 Database.insert(new List<Contact>{ mx1 }, allowDup);
 
 // ---------- 応募 ----------
@@ -138,7 +145,7 @@ Juji_Jigyo_Oubo__c ox2 = newOubo(jigyo.get('JX1').Id, others[0].Id, null, 2);
 Juji_Jigyo_Oubo__c ox3 = newOubo(jigyo.get('JX1').Id, null, sodanins[0].Id, 3);
 Juji_Jigyo_Oubo__c ox4 = newOubo(jigyo.get('JX2').Id, others[0].Id, null, 1);
 List<Juji_Jigyo_Oubo__c> oubos = new List<Juji_Jigyo_Oubo__c>{ ox1, ox2, ox3, ox4 };
-for (Juji_Jigyo_Oubo__c o : oubos) setOwner(o, SIBU_USER_ID);
+setOwners(oubos, OWNER_ID);
 insert oubos;
 
 // ---------- 応募明細（OX3 はなし）----------
@@ -148,11 +155,11 @@ List<Juji_Jigyo_Oubo_Meisai__c> meisais = new List<Juji_Jigyo_Oubo_Meisai__c>{
     newMeisai(ox2, Date.newInstance(2026, 11, 3)),
     newMeisai(ox4, Date.newInstance(2026, 11, 17))
 };
-for (Juji_Jigyo_Oubo_Meisai__c m : meisais) setOwner(m, SIBU_USER_ID);
+setOwners(meisais, OWNER_ID);
 insert meisais;
 
 System.debug(LoggingLevel.ERROR, '登録完了：支部 ' + sibu.Name + '（支部コード ' + sibu.Jims_Sibu_Code__c + '、支部名 ' + sibu.Jims_Sibu_Name__c
-    + '）、従事場所 1、従事事業 2、会員 1、応募 4、応募明細 4。所有者：' + (SIBU_USER_ID == null ? '実行ユーザー' : String.valueOf(SIBU_USER_ID)));
+    + '）、従事場所 1、従事事業 2、会員 1、応募 4、応募明細 4。所有者：' + (OWNER_ID == null ? '実行ユーザー' : String.valueOf(OWNER_ID)));
 
 // ==================== ヘルパー ====================
 Juji_Jigyo_Oubo__c newOubo(Id jigyoId, Id kaiinId, Id sodaninId, Integer uketukeNo) {
@@ -180,13 +187,16 @@ Juji_Jigyo_Oubo_Meisai__c newMeisai(Juji_Jigyo_Oubo__c oubo, Date d) {
     );
 }
 
-// 所有者を設定する（userId が null、または所有者項目がないオブジェクト（主従の子）は何もしない）
-void setOwner(SObject rec, Id userId) {
-    if (userId == null) {
+// 所有者を設定する（userId が null の場合は何もしない＝実行ユーザー。所有者項目がないオブジェクト（主従の子）も何もしない）
+void setOwners(List<SObject> recs, Id userId) {
+    if (userId == null || recs == null || recs.isEmpty()) {
         return;
     }
-    Schema.SObjectField f = rec.getSObjectType().getDescribe().fields.getMap().get('OwnerId');
-    if (f != null && f.getDescribe().isCreateable()) {
-        rec.put('OwnerId', userId);
+    Schema.SObjectField f = recs[0].getSObjectType().getDescribe().fields.getMap().get('OwnerId');
+    if (f == null || !f.getDescribe().isCreateable()) {
+        return;
+    }
+    for (SObject r : recs) {
+        if (r != null) r.put('OwnerId', userId);
     }
 }

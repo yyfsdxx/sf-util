@@ -11,6 +11,10 @@
 Integer TARGET = 10001; // 応募の件数（応募明細も同じ件数）
 Integer CHUNK = 2000; // 1 回の登録件数（相談員・応募・明細で 3 倍の DML 行。上限 10,000 行に収める）
 
+// 登録するレコードの所有者（User Id）。null の場合は実行ユーザー。共有が所有者で決まる場合に、テストするユーザーを指定する
+// 所有者項目がないオブジェクト（主従関係の子）には設定しない
+Id OWNER_ID = null;
+
 // ---------- キー（vol_delete と同じ値）----------
 String VOL_JIGYO_NO = '9810099';
 String VOL_NENDO = '2099';
@@ -18,6 +22,10 @@ String SODANIN_PREFIX = '96'; // 相談員番号：96＋5 桁の連番（9600001
 String SIBU_ACCOUNT_NAME = 'テスト名簿東支部Acc'; // insert の SB1
 String SIBU_CODE = '981';
 String BASYO_NO = '9810000001'; // insert の BS1
+
+if (OWNER_ID != null && [SELECT COUNT() FROM User WHERE Id = :OWNER_ID AND IsActive = true] == 0) {
+    throw new IllegalArgumentException('OWNER_ID（' + OWNER_ID + '）は有効なユーザーではありません。');
+}
 
 List<Account> sibus = [SELECT Id FROM Account WHERE Name = :SIBU_ACCOUNT_NAME AND Jims_Sibu_Code__c = :SIBU_CODE];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c = :BASYO_NO];
@@ -56,6 +64,7 @@ if (jvs.isEmpty()) {
     }) {
         jv.put(field, true);
     }
+    setOwners(new List<SObject>{ jv }, OWNER_ID);
     insert jv;
 } else {
     jv = jvs[0];
@@ -78,6 +87,7 @@ for (Integer i = 1; i <= n; i++) {
 Database.DMLOptions allowDup = new Database.DMLOptions();
 allowDup.DuplicateRuleHeader.allowSave = true;
 allowDup.OptAllOrNone = true;
+setOwners(sodanins, OWNER_ID);
 Database.insert(sodanins, allowDup);
 
 List<Juji_Jigyo_Oubo__c> oubos = new List<Juji_Jigyo_Oubo__c>();
@@ -102,6 +112,7 @@ for (Integer i = 0; i < n; i++) {
     }
     oubos.add(o);
 }
+setOwners(oubos, OWNER_ID);
 insert oubos;
 
 List<Juji_Jigyo_Oubo_Meisai__c> meisais = new List<Juji_Jigyo_Oubo_Meisai__c>();
@@ -115,7 +126,22 @@ for (Integer i = 0; i < n; i++) {
         Oubo_Meisai_Syuryo_Jikoku__c = Time.newInstance(11, 0, 0, 0)
     ));
 }
+setOwners(meisais, OWNER_ID);
 insert meisais;
 
 Integer remaining = TARGET - current - n;
 System.debug(LoggingLevel.ERROR, '登録：応募 ' + n + ' 件（合計 ' + (current + n) + ' / ' + TARGET + '）REMAINING=' + remaining);
+
+// 所有者を設定する（userId が null の場合は何もしない＝実行ユーザー。所有者項目がないオブジェクト（主従の子）も何もしない）
+void setOwners(List<SObject> recs, Id userId) {
+    if (userId == null || recs == null || recs.isEmpty()) {
+        return;
+    }
+    Schema.SObjectField f = recs[0].getSObjectType().getDescribe().fields.getMap().get('OwnerId');
+    if (f == null || !f.getDescribe().isCreateable()) {
+        return;
+    }
+    for (SObject r : recs) {
+        if (r != null) r.put('OwnerId', userId);
+    }
+}
