@@ -563,21 +563,13 @@ public with sharing class Juj_JigyoCsvCheckController {
 
         if (!jigyoIds.isEmpty() && !personIds.isEmpty()) {
             // 従事事業応募（No.47・59）
-            for (Juji_Jigyo_Oubo__c o : [
-                SELECT Oubo_Juji_Jigyo__c, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
-                FROM Juji_Jigyo_Oubo__c
-                WHERE Oubo_Juji_Jigyo__c IN :jigyoIds AND (Oubo_Kaiin__c IN :personIds OR Oubo_Soudanin_Master__c IN :personIds)
-            ]) {
+            for (Juji_Jigyo_Oubo__c o : cross.oubos(jigyoIds, personIds)) {
                 ouboKeys.add(o.Oubo_Juji_Jigyo__c + '|' + personOf(o.Oubo_Kaiin__c, o.Oubo_Soudanin_Master__c));
             }
         }
         if (!jigyoIds.isEmpty() && !uketukeNos.isEmpty()) {
             // 従事事業応募の受付番号（No.48）：同じ事業で同じ受付番号の応募
-            for (Juji_Jigyo_Oubo__c o : [
-                SELECT Oubo_Juji_Jigyo__c, Oubo_Uketuke_No__c, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
-                FROM Juji_Jigyo_Oubo__c
-                WHERE Oubo_Juji_Jigyo__c IN :jigyoIds AND Oubo_Uketuke_No__c IN :uketukeNos
-            ]) {
+            for (Juji_Jigyo_Oubo__c o : cross.oubosByUketukeNo(jigyoIds, uketukeNos)) {
                 ouboPersonByUketukeNo.put(
                     o.Oubo_Juji_Jigyo__c + '|' + o.Oubo_Uketuke_No__c.longValue(),
                     personOf(o.Oubo_Kaiin__c, o.Oubo_Soudanin_Master__c)
@@ -594,21 +586,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
         if (!jigyoIds.isEmpty() && !ouboMeisaiPersonIds.isEmpty()) {
             if (!ouboMeisaiDates.isEmpty()) {
-                for (Juji_Jigyo_Oubo_Meisai__c om : [
-                    SELECT
-                        Oubo_Meisa_Juji_Jigyo__c,
-                        Oubo_Meisa_Juji_Kano_Nengapi__c,
-                        Oubo_Meisai_Kaisi_Jikoku__c,
-                        Oubo_Meisai_Syuryo_Jikoku__c,
-                        Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c,
-                        Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c
-                    FROM Juji_Jigyo_Oubo_Meisai__c
-                    WHERE
-                        Oubo_Meisa_Juji_Jigyo__c IN :jigyoIds
-                        AND Oubo_Meisa_Juji_Kano_Nengapi__c IN :ouboMeisaiDates
-                        AND (Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c IN :ouboMeisaiPersonIds
-                        OR Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c IN :ouboMeisaiPersonIds)
-                ]) {
+                for (Juji_Jigyo_Oubo_Meisai__c om : cross.ouboMeisais(jigyoIds, ouboMeisaiDates, ouboMeisaiPersonIds)) {
                     Id person = personOf(
                         om.Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c,
                         om.Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c
@@ -1359,6 +1337,43 @@ public with sharing class Juj_JigyoCsvCheckController {
                 SELECT Chok_Kaiin__c, Chok_Tyokai_Syobun_Nengapi_Kaisi__c, Chok_Tyokai_Syobun_Nengapi_Syuryo__c
                 FROM Tyokai_Syobun_Rireki__c
                 WHERE Chok_Kaiin__c IN :kaiinIds AND Chok_Tyokai_Kubun__c IN :TYOKAI_KUBUN_TEISI
+            ];
+        }
+
+        /** 従事事業応募（同じ事業。No.47・59）：従事者（支部ユーザに見えない応募がある場合のため。12/20）*/
+        List<Juji_Jigyo_Oubo__c> oubos(Set<Id> jigyoIds, Set<Id> personIds) {
+            return [
+                SELECT Oubo_Juji_Jigyo__c, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
+                FROM Juji_Jigyo_Oubo__c
+                WHERE Oubo_Juji_Jigyo__c IN :jigyoIds AND (Oubo_Kaiin__c IN :personIds OR Oubo_Soudanin_Master__c IN :personIds)
+            ];
+        }
+
+        /** 従事事業応募（同じ事業。No.48）：受付番号 */
+        List<Juji_Jigyo_Oubo__c> oubosByUketukeNo(Set<Id> jigyoIds, Set<Decimal> uketukeNos) {
+            return [
+                SELECT Oubo_Juji_Jigyo__c, Oubo_Uketuke_No__c, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
+                FROM Juji_Jigyo_Oubo__c
+                WHERE Oubo_Juji_Jigyo__c IN :jigyoIds AND Oubo_Uketuke_No__c IN :uketukeNos
+            ];
+        }
+
+        /** 従事事業応募明細（同じ事業。No.61）：従事者＋従事可能日 */
+        List<Juji_Jigyo_Oubo_Meisai__c> ouboMeisais(Set<Id> jigyoIds, Set<Date> dates, Set<Id> personIds) {
+            return [
+                SELECT
+                    Oubo_Meisa_Juji_Jigyo__c,
+                    Oubo_Meisa_Juji_Kano_Nengapi__c,
+                    Oubo_Meisai_Kaisi_Jikoku__c,
+                    Oubo_Meisai_Syuryo_Jikoku__c,
+                    Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c,
+                    Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c
+                FROM Juji_Jigyo_Oubo_Meisai__c
+                WHERE
+                    Oubo_Meisa_Juji_Jigyo__c IN :jigyoIds
+                    AND Oubo_Meisa_Juji_Kano_Nengapi__c IN :dates
+                    AND (Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Kaiin__c IN :personIds
+                    OR Oubo_Meisa_Juji_Jigyo_Oubo__r.Oubo_Soudanin_Master__c IN :personIds)
             ];
         }
 

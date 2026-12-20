@@ -2,7 +2,7 @@
  * Juj_OuboshaMeiboShutsuryokuController のテストクラス
  */
 @IsTest
-private class Juj_OuboshaMeiboShutsuryokuControllerTest {
+private class Juj_OuboshaMeiboShutsuryokuTest {
 
     @TestSetup
     static void setup() {
@@ -124,13 +124,18 @@ private class Juj_OuboshaMeiboShutsuryokuControllerTest {
         Assert.areEqual(new List<String>{ '事業2', '事業3' }, jigyoNames(Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(p, null)));
     }
 
-    // 従事場所No.：0 埋めして比較する（1〜101 は 0000000001・0000000101）
+    // 従事場所No.：0 埋めして比較する
+    // 2〜101 は 0000000002〜0000000101 → bs2（0000000002）・bs3（101→0000000101）。0 埋めしないと '101' ＜ '2' で bs3 が外れる
+    // 1〜1 は bs1（0000000001）のみ
     @IsTest
     static void getCsvDataChunk_bashoRangePadded() {
         Map<String, String> p = params('2026', '2026');
-        p.put('bashoStart', '1');
+        p.put('bashoStart', '2');
         p.put('bashoEnd', '101');
-        Assert.areEqual(new List<String>{ '事業1', '事業3' }, jigyoNames(Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(p, null)));
+        Assert.areEqual(new List<String>{ '事業2', '事業3' }, jigyoNames(Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(p, null)));
+        p.put('bashoStart', '1');
+        p.put('bashoEnd', '1');
+        Assert.areEqual(new List<String>{ '事業1' }, jigyoNames(Juj_OuboshaMeiboShutsuryokuController.getCsvDataChunk(p, null)));
     }
 
     // 支部コード：事業の支部で判定。From のみ・To のみも可
