@@ -4,7 +4,7 @@
   python3 make_perm.py [出力フォルダ（省略時は ../data）] [--sibu 支部ユーザの支部コード（省略時は 971）]
 
 前提：org に apex/e2e/juj_csv_e2e_insert.apex → apex/perm/juj_csv_perm_insert.apex を実行しておく
-取込ユーザ：--sibu の支部の支部ユーザ（perm_insert.apex の USER_SIBU_CODE と同じにする）
+取込ユーザ：--sibu の支部の支部ユーザ（perm_insert.apex の USER_SIBU_ID の支部の支部コード）
 支部コード が入るのは perm_1・perm_2 の 従事事業 のみ（他は 従事場所No.）。支部コードを変えた場合は作り直す
 出力（Shift_JIS・CRLF・見出し行あり。列は make_testdata.py と同じ）
   perm/perm_1_jigyo/      8-1：新規の事業の 自支部チェック（No.20）
@@ -80,7 +80,7 @@ def no_text(checks):
 def main(out_dir):
     base = os.path.join(out_dir, 'perm')
     md = ['# 権限テスト（「48」8 章）の期待結果', '',
-          f'> 前提：e2e_insert → perm_insert（USER_SIBU_CODE＝{SIBU}）を実行済み。取込ユーザ：支部 {SIBU} の支部ユーザ（参考として事務局ユーザの結果も記載）。'
+          f'> 前提：e2e_insert → perm_insert（USER_SIBU_ID＝支部 {SIBU} の Account ID）を実行済み。取込ユーザ：支部 {SIBU} の支部ユーザ（参考として事務局ユーザの結果も記載）。'
           'フォルダ内のファイルをすべてチェックありで取り込む。行番号は見出し行を 1 行目とする。',
           '> エラーが 1 件でもあると何も登録されない。perm_2・perm_4 は登録まで成功する（やり直しは perm_delete → perm_insert）。',
           f'> 支部ユーザに 従事場所 {CO}（支部 {OTHER}）が見えない場合、ウ の行・perm_1 の 3 行目は No.26・23 の代わりに No.22・28（従事場所 存在）になる（共有設定による）。'

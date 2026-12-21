@@ -4,27 +4,37 @@
 // 前提：apex/e2e/juj_csv_e2e_insert.apex を実行済み（他支部として 支部 972（または 971）・従事場所 C000000003（または C000000001）、会員 8810001～ を使う）
 // CSV：data/perm（tools/make_perm.py。期待結果は data/expected_perm.md）
 // 削除：juj_csv_perm_delete.apex（本スクリプトと CSV で登録したもの）。e2e_delete より先に実行する
-// ※ 取込ユーザ：下の USER_SIBU_CODE の支部の支部ユーザ（共通部品 getLoginUserInfo がユーザー区分 2・その支部コードを返すユーザ）
+// ※ 取込ユーザ：下の USER_SIBU_ID の支部の支部ユーザ（共通部品 getLoginUserInfo がユーザー区分 2・その支部コードを返すユーザ）
 // ※ キーが一致するデータが既にある場合はエラーで中断する。エラーの場合はすべて取り消される
 // =====================================================================
 
-// ---------- 取込ユーザ（支部ユーザ）の支部コード ----------
-// 税理士会 KAI_NAME の支部（支部区分＝2・所属税理士会＝その会）のコード。972 の場合は 他支部 を 971 にする（CSV も make_perm.py --sibu で作り直す）
-String USER_SIBU_CODE = '971';
+// ---------- 取込ユーザ（支部ユーザ）の支部 ----------
+// 支部（支部区分＝2）の Account の ID。支部コード（S）と 所属税理士会 はこの Account から取得する
+// S が e2e の 972 の場合は 他支部 を 971 にする。CSV（perm_1・perm_2 の 01）は make_perm.py --sibu S で作る
+String USER_SIBU_ID = '001BE00000UrZ1tYAF';
 
 // ---------- 所有者 ----------
 // 空＝実行ユーザ。支部ユーザに 従事場所 C000000005 が見えない場合は 支部ユーザの ID を指定する
 String OWNER_ID = '';
 
-// ---------- 税理士会 ----------
-// 本会の支部コード（作成支部コード）は この会の Account の支部コード（空の場合 000。CSV 登録の判定と同じ）
-String KAI_NAME = '近畿税理士会';
-String KAI_ID = '';
+// ---------- 取込ユーザの支部・税理士会 ----------
+Account userSibu = [
+    SELECT Id, Name, Jims_Sibu_Code__c, Jims_sibu_kubun__c, Jims_Shozoku_Zerisikai__c, Jims_Shozoku_Zerisikai__r.Name, Jims_Shozoku_Zerisikai__r.Jims_Sibu_Code__c
+    FROM Account WHERE Id = :USER_SIBU_ID
+];
+if (userSibu.Jims_sibu_kubun__c != '2' || String.isBlank(userSibu.Jims_Sibu_Code__c) || userSibu.Jims_Shozoku_Zerisikai__c == null) {
+    throw new IllegalArgumentException(userSibu.Name + '：支部区分＝' + userSibu.Jims_sibu_kubun__c + '、支部コード＝' + userSibu.Jims_Sibu_Code__c
+        + '、所属税理士会＝' + userSibu.Jims_Shozoku_Zerisikai__r.Name + '。支部区分＝2・支部コード・所属税理士会 が必要です（従事場所マスタのトリガ）');
+}
+String USER_SIBU_CODE = userSibu.Jims_Sibu_Code__c;
+Id kaiId = userSibu.Jims_Shozoku_Zerisikai__c;
+// 本会の支部コード（作成支部コード）：所属税理士会の Account の支部コード（空の場合 000。CSV 登録の判定と同じ）
+String HONKAI = String.isBlank(userSibu.Jims_Shozoku_Zerisikai__r.Jims_Sibu_Code__c) ? '000' : userSibu.Jims_Shozoku_Zerisikai__r.Jims_Sibu_Code__c;
 
 // ---------- キー ----------
 String NENDO = '2026';
-// 既存の事業 9980061～9980065（支部 971 の支部ユーザから見た ア～オ）。CSV で新規登録する事業 9980071～
-// S＝USER_SIBU_CODE、O＝他支部（972。S が 972 の場合は 971）
+// 既存の事業 9980061～9980065（取込ユーザから見た ア～オ）。CSV で新規登録する事業 9980071～
+// S＝取込ユーザの支部コード、O＝他支部（972。S が 972 の場合は 971）
 // ア 9980061：作成＝S（自支部）            従事場所 C000000005（S。本スクリプトで作成）
 // イ 9980062：作成＝本会・可能・支部 S      従事場所 C000000005
 // ウ 9980063：作成＝本会・可能・支部 O      従事場所 C000000003（O＝971 の場合は C000000001）
@@ -39,7 +49,7 @@ String OTHER_BASYO_NO = OTHER_SIBU_CODE == '972' ? 'C000000003' : 'C000000001';
 String OTHER_BASYO_NAME = OTHER_SIBU_CODE == '972' ? 'CSVテスト会場3' : 'CSVテスト会場1';
 
 // ---------- 前提（e2e）の確認 ----------
-List<Account> others = [SELECT Id FROM Account WHERE Name = :('CSVテスト支部' + OTHER_SIBU_CODE) AND Jims_Sibu_Code__c = :OTHER_SIBU_CODE];
+List<Account> others = [SELECT Id, Jims_Shozoku_Zerisikai__c FROM Account WHERE Name = :('CSVテスト支部' + OTHER_SIBU_CODE) AND Jims_Sibu_Code__c = :OTHER_SIBU_CODE];
 List<Juji_Basyo_Master__c> otherBasyos = [SELECT Id FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c = :OTHER_BASYO_NO AND JujM_Juji_Basyo_Name__c = :OTHER_BASYO_NAME];
 Map<String, Contact> kaiin = new Map<String, Contact>();
 for (Contact k : [SELECT Id, Kaii_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN ('8810004')]) {
@@ -50,6 +60,10 @@ if (others.size() != 1 || otherBasyos.size() != 1 || !kaiin.containsKey('8810004
 }
 Account otherSibu = others[0];
 Id otherBasyoId = otherBasyos[0].Id;
+if (otherSibu.Jims_Shozoku_Zerisikai__c != kaiId) {
+    throw new IllegalArgumentException('e2e の支部 ' + OTHER_SIBU_CODE + ' の所属税理士会が 取込ユーザの支部（' + userSibu.Jims_Shozoku_Zerisikai__r.Name
+        + '）と違います。e2e_insert の KAI_NAME を ' + userSibu.Jims_Shozoku_Zerisikai__r.Name + ' にして作り直してください');
+}
 
 List<String> existing = new List<String>();
 for (Juji_Jigyo__c r : [SELECT Juji_Juji_Jigyo_No__c FROM Juji_Jigyo__c WHERE Juji_Juji_Jigyo_No__c IN :JIGYO_NOS AND Juji_Jisi_Nendo__c = :NENDO]) existing.add('従事事業 ' + r.Juji_Juji_Jigyo_No__c);
@@ -59,33 +73,13 @@ if (!existing.isEmpty()) {
     throw new IllegalArgumentException('キーが一致するデータが既にあります：' + String.join(existing, '、') + '。juj_csv_perm_delete.apex で削除してから実行してください');
 }
 
-// ---------- 本会の支部コード ----------
-Account kai;
-if (String.isNotBlank(KAI_ID)) {
-    kai = [SELECT Id, Jims_Sibu_Code__c FROM Account WHERE Id = :KAI_ID];
-} else {
-    List<Account> kais = [SELECT Id, Jims_Sibu_Code__c FROM Account WHERE Name = :KAI_NAME AND Jims_sibu_kubun__c = '0'];
-    if (kais.size() != 1) {
-        throw new IllegalArgumentException('税理士会（' + KAI_NAME + '、支部区分＝本会）が ' + kais.size() + ' 件です。KAI_ID を指定してください');
-    }
-    kai = kais[0];
-}
-String HONKAI = String.isBlank(kai.Jims_Sibu_Code__c) ? '000' : kai.Jims_Sibu_Code__c;
-
-// ---------- 取込ユーザの支部 ----------
-List<Account> userSibus = [SELECT Id, Name FROM Account WHERE Jims_Sibu_Code__c = :USER_SIBU_CODE AND Jims_sibu_kubun__c = '2' AND Jims_Shozoku_Zerisikai__c = :kai.Id];
-if (userSibus.size() != 1) {
-    throw new IllegalArgumentException('支部コード ' + USER_SIBU_CODE + '（支部区分＝2、所属税理士会＝' + KAI_NAME + '）の支部が ' + userSibus.size() + ' 件です。USER_SIBU_CODE を確認してください');
-}
-Account userSibu = userSibus[0];
-
 Time t0900 = Time.newInstance(9, 0, 0, 0);
 Time t1700 = Time.newInstance(17, 0, 0, 0);
 String all10 = '[{"startTime":"09:00","endTime":"17:00","count":10}]';
 
 // ---------- 1. 取込ユーザの支部の従事場所 C000000005（従事場所マスタのトリガ：税理士会＋支部コード の支部が必要）----------
 Juji_Basyo_Master__c userBasyo = new Juji_Basyo_Master__c(JujM_Juji_Basyo_No__c = USER_BASYO_NO, JujM_Juji_Basyo_Name__c = USER_BASYO_NAME,
-    JujM_Sibu_Code__c = USER_SIBU_CODE, JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700', JujM_Zeirishikai__c = kai.Id);
+    JujM_Sibu_Code__c = USER_SIBU_CODE, JujM_Kaisi_Jikan__c = '0900', JujM_Syuryo_Jikan__c = '1700', JujM_Zeirishikai__c = kaiId);
 insert userBasyo;
 
 // ---------- 2. 他支部（O）の会員 8810061（8-6）----------
@@ -148,4 +142,5 @@ if (String.isNotBlank(OWNER_ID)) {
 }
 
 System.debug(LoggingLevel.ERROR, '登録しました：従事場所 1（' + USER_BASYO_NO + '・支部 ' + USER_SIBU_CODE + '（' + userSibu.Name + '））、会員 1（8810061・支部 ' + OTHER_SIBU_CODE
-    + '）、従事事業 5（9980061～65）、明細 7、割当 1。本会の支部コード＝' + HONKAI + '、他支部＝' + OTHER_SIBU_CODE);
+    + '）、従事事業 5（9980061～65）、明細 7、割当 1。本会の支部コード＝' + HONKAI + '、他支部＝' + OTHER_SIBU_CODE
+    + '。CSV は make_perm.py --sibu ' + USER_SIBU_CODE + ' で作成したものを使う');
