@@ -934,9 +934,44 @@ private class Juj_JigyoOboTourokuControllerTest {
     static void deleteAllApplications_deletesAll() {
         createMemberApplication(1);
         save(addRequest(SODANIN_NO));
-        Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO);
+        Assert.isFalse(Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO), '1回で削除し、残りなし');
         Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
         Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c], '明細も削除されること（応募とは参照関係）');
+    }
+
+    // 1回の上限を超える場合は応募単位で一部を削除し、残りがあれば true（画面は繰り返し呼び出す。2026/12/22）
+    // 応募2件（各明細2件＝応募＋明細で3行）、上限4行 → 1回目は1件のみ（2件目は明細が一部しか取得できないため除く）
+    @IsTest
+    static void deleteAllApplications_overLimit_deletesByApplication() {
+        createMemberApplication(1);
+        save(addRequest(SODANIN_NO));
+        Juj_JigyoOboTourokuController.deleteRowsPerCall = 4;
+        Assert.isTrue(Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO), '1回目：残りあり');
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '1回目：応募1件を削除');
+        Assert.areEqual(2, [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c], '1回目：削除した応募の明細のみ削除（応募単位）');
+        Assert.isFalse(Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO), '2回目：残りなし');
+        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
+        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c]);
+    }
+
+    // 明細のない応募も削除する。1件の応募の明細が上限を超えて削除できない場合はエラー（繰り返しを止める）
+    @IsTest
+    static void deleteAllApplications_noDetailApplication_andStuck_error() {
+        createMemberApplication(1); // 明細2件
+        insert new Juji_Jigyo_Oubo__c(
+            Oubo_Juji_Jigyo__c = jigyo().Id,
+            Oubo_Soudanin_Master__c = [SELECT Id FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c = :SODANIN_NO].Id
+        );
+        Juj_JigyoOboTourokuController.deleteRowsPerCall = 1;
+        Assert.isTrue(Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO), '明細のない応募を削除、残りあり');
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '会員の応募（明細2件）は残ること');
+        try {
+            Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO);
+            Assert.fail('例外が発生すること');
+        } catch (AuraHandledException e) {
+            Assert.areEqual(Juj_JigyoOboTourokuController.E_DELETE_ALL_STUCK[1], e.getMessage());
+        }
+        Assert.areEqual(1, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c], '削除しないこと');
     }
 
     // 割当ありは1件も削除しない

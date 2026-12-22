@@ -68,7 +68,8 @@ private class Juj_JyujijigyouJisshibiShiteiTest {
                 Juji_Meisai_JisshiJikantai_Meisai__c = '[{"startTime":"10:00","endTime":"11:00","count":2}]'
             )
         };
-        Contact member = new Contact(Kaii_Toroku_No__c = MEMBER_NO, LastName = 'テスト 太郎');
+        // 会員の事務所・法人は支部（所属税理士会＝本会）。会員の所属税理士会の判定に使う（2026/12/22）
+        Contact member = new Contact(Kaii_Toroku_No__c = MEMBER_NO, LastName = 'テスト 太郎', AccountId = shibu.Id);
         insert member;
         Soudanin_Master__c sodanin = new Soudanin_Master__c(SouM_Sodanin_No__c = SODANIN_NO, SouM_Sodanin_Name__c = '相談 花子');
         insert sodanin;
@@ -166,6 +167,29 @@ private class Juj_JyujijigyouJisshibiShiteiTest {
             Assert.fail('例外が発生すること');
         } catch (Exception e) {
             assertAuraError(Juj_JyujijigyouJisshibiShiteiController.E_JIGYO_NOT_FOUND, e);
+        }
+    }
+
+    // 会員：ログインユーザの所属税理士会の会員は取得できる（共有を無視して検索）
+    @IsTest
+    static void init_member_sameKai() {
+        Juj_JyujijigyouJisshibiShiteiController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '近畿税理士会' LIMIT 1].Id;
+        Map<String, Object> r = Juj_JyujijigyouJisshibiShiteiController.init(JIGYO_NO, BASYO_NO, NENDO, MEMBER_NO);
+        Assert.areEqual('テスト 太郎', get(r, 'jujishaName'), '同じ税理士会の会員は取得できること');
+    }
+
+    // 会員：他の税理士会のログインユーザからはエラー（従事者が存在しない）
+    @IsTest
+    static void init_member_otherKai_error() {
+        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会',
+            Jims_sibu_kubun__c = '0');
+        insert otherKai;
+        Juj_JyujijigyouJisshibiShiteiController.kaiIdForTest = otherKai.Id;
+        try {
+            Juj_JyujijigyouJisshibiShiteiController.init(JIGYO_NO, BASYO_NO, NENDO, MEMBER_NO);
+            Assert.fail('例外が発生すること');
+        } catch (Exception e) {
+            assertAuraError(Juj_JyujijigyouJisshibiShiteiController.E_JUJISHA_NOT_FOUND, e);
         }
     }
 

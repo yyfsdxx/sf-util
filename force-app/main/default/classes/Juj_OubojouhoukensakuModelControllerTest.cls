@@ -217,6 +217,19 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         return Juj_OubojouhoukensakuModelController.getName(nameType, code, JIGYO_NO, BASYO_NO, NENDO);
     }
 
+    // 登録番号：従事事業の税理士会以外の会員は氏名を取得しない（会員は税理士会の会員に限り共有に関係なく取得。2026/12/22）
+    @IsTest
+    static void getName_toroku_otherKaiMember_null() {
+        Account otherKai = new Account(Name = '別の税理士会', Jims_Sibu_Code__c = '900', Jims_Sibu_Name__c = '別の税理士会',
+            Jims_sibu_kubun__c = '0');
+        insert otherKai;
+        Account otherSibu = new Account(Name = '別の会の支部', Jims_Sibu_Code__c = '901', Jims_Sibu_Name__c = '別の会の支部',
+            Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = otherKai.Id);
+        insert otherSibu;
+        insert new Contact(Kaii_Toroku_No__c = '1000009', LastName = '別会 三郎', AccountId = otherSibu.Id);
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_TOROKU, '1000009'), '他の税理士会の会員は取得しないこと');
+    }
+
     // 各種名称
     @IsTest
     static void getName_eachType() {

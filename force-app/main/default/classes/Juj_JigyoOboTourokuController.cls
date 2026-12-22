@@ -91,6 +91,12 @@ public with sharing class Juj_JigyoOboTourokuController {
     private static final List<String> E_APPLICATION_NOT_FOUND = new List<String>{ 'WLP007-0008', '指定された応募情報は登録されていません。' }; // No.21
     @TestVisible
     private static final List<String> E_ASSIGNED = new List<String>{ 'WLP007-0006', 'すでに割当されているため削除できません。' }; // No.22
+    // 全削除で応募を削除できない場合（1件の応募の応募明細が1回の上限を超える等。通常は発生しない）【要確認】ID・文言は暫定
+    @TestVisible
+    private static final List<String> E_DELETE_ALL_STUCK = new List<String>{
+        'JUJ080-E008',
+        '応募情報を削除できませんでした。システム管理者に連絡してください。'
+    };
     // 【要確認】メッセージ ID・文言は暫定
     @TestVisible
     private static final List<String> E_ASSIGNED_REMOVED = new List<String>{
@@ -195,9 +201,10 @@ public with sharing class Juj_JigyoOboTourokuController {
             app.Oubo_Juji_Jigyo__r.Juji_Juji_Basyo_Master__r.JujM_Juji_Basyo_No__c,
             app.Oubo_Juji_Jigyo__r.Juji_Jisi_Nendo__c
         );
+        // 会員は共有で参照できない場合（他の支部の会員）に Oubo_Kaiin__r が取得できないため、Id から取得する（2026/12/22）
         result.jujishaNo = app.Oubo_Kaiin__c != null
-            ? app.Oubo_Kaiin__r.Kaii_Toroku_No__c
-            : app.Oubo_Soudanin_Master__r.SouM_Sodanin_No__c;
+            ? new MemberQuery().torokuNo(app.Oubo_Kaiin__c)
+            : app.Oubo_Soudanin_Master__r?.SouM_Sodanin_No__c;
         result.jujisha = findJujisha(result.jujishaNo);
         result.application = toApplicationInfo(app);
         return result;
@@ -437,20 +444,92 @@ public with sharing class Juj_JigyoOboTourokuController {
     /**
      * 全削除（画面アクション No.14、5.データ更新 (5)）
      * 1件でも割当がある場合はエラーとし、1件も削除しない。応募が0件の場合もエラーとしない
+     * 応募が多い場合（応募＋応募明細が1回の上限を超える場合）は、1回の呼出しで応募単位（応募とその応募明細）に一部を削除する。
+     * 画面は戻り値が true の間、繰り返し呼び出す（呼出しごとに別のトランザクション。途中で中断した場合も応募単位で削除済み。2026/12/22）
+     * 戻り値：削除していない応募が残っている場合は true
      */
     @AuraEnabled
-    public static void deleteAllApplications(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo) {
+    public static Boolean deleteAllApplications(String jujiJigyoNo, String jujiBasyoNo, String jisiNendo) {
         try {
-            // 事前チェック（checkDeleteAll）と同じチェックを、従事事業をロックして再度行う（防御用）
-            List<Juji_Jigyo_Oubo__c> apps = selectDeleteAllTargets(toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo), true);
-            if (!apps.isEmpty()) {
-                // 従事事業応募明細は応募と参照関係のため（主従は従事事業。2026/12/22）、先に削除する
-                deleteDetails(apps);
-                Database.delete(apps, AccessLevel.USER_MODE);
+            // 事前チェック（checkDeleteAll）と同じチェックを、従事事業をロックして呼出しごとに行う（防御用）
+            JigyoKey key = toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo);
+            List<Juji_Jigyo_Oubo__c> apps = selectDeleteAllTargets(key, true);
+            if (apps.isEmpty()) {
+                return false;
             }
+            List<Juji_Jigyo_Oubo__c> targets = selectDeleteChunk(selectJigyo(key, false).Id);
+            if (targets.isEmpty()) {
+                // 1件の応募の応募明細が上限を超える等で削除できない場合（通常は発生しない。画面の繰り返しを止める）
+                throw error(E_DELETE_ALL_STUCK);
+            }
+            // 従事事業応募明細は応募と参照関係のため（主従は従事事業。2026/12/22）、先に削除する
+            deleteDetails(targets);
+            Database.delete(targets, AccessLevel.USER_MODE);
+            return targets.size() < apps.size();
         } catch (JujiOboException e) {
             throw toAuraException(e);
         }
+    }
+
+    // 全削除の1回の呼出しで削除する件数の上限（応募＋応募明細。DML 行数の上限 10,000 未満）。テストでは件数を変更する
+    @TestVisible
+    private static Integer deleteRowsPerCall = 9000;
+
+    /**
+     * 全削除の1回分の応募（応募とその応募明細の合計が上限以内。応募単位で、応募明細が一部だけの応募は含めない）
+     * ① 応募明細を応募の順に上限件数まで取得し、応募ごとに件数を数えて、上限以内に収まる応募を選ぶ
+     *    （上限件数ちょうど取得した場合、最後の応募は応募明細が残っている可能性があるため除く）
+     * ② 残りの件数で、応募明細のない応募を選ぶ
+     */
+    private static List<Juji_Jigyo_Oubo__c> selectDeleteChunk(Id jigyoId) {
+        Integer budget = deleteRowsPerCall;
+        List<Juji_Jigyo_Oubo_Meisai__c> details = [
+            SELECT Id, Oubo_Meisa_Juji_Jigyo_Oubo__c
+            FROM Juji_Jigyo_Oubo_Meisai__c
+            WHERE Oubo_Meisa_Juji_Jigyo__c = :jigyoId AND Oubo_Meisa_Juji_Jigyo_Oubo__c != null
+            WITH USER_MODE
+            ORDER BY Oubo_Meisa_Juji_Jigyo_Oubo__c, Id
+            LIMIT :budget
+        ];
+        // 応募ごとの応募明細の件数（取得順）
+        List<Id> appOrder = new List<Id>();
+        Map<Id, Integer> detailCounts = new Map<Id, Integer>();
+        for (Juji_Jigyo_Oubo_Meisai__c d : details) {
+            Id appId = d.Oubo_Meisa_Juji_Jigyo_Oubo__c;
+            if (!detailCounts.containsKey(appId)) {
+                appOrder.add(appId);
+                detailCounts.put(appId, 0);
+            }
+            detailCounts.put(appId, detailCounts.get(appId) + 1);
+        }
+        if (details.size() == budget && !appOrder.isEmpty()) {
+            appOrder.remove(appOrder.size() - 1);
+        }
+        List<Juji_Jigyo_Oubo__c> targets = new List<Juji_Jigyo_Oubo__c>();
+        Integer used = 0;
+        for (Id appId : appOrder) {
+            Integer rows = detailCounts.get(appId) + 1;
+            if (used + rows > budget) {
+                break;
+            }
+            targets.add(new Juji_Jigyo_Oubo__c(Id = appId));
+            used += rows;
+        }
+        Integer rest = budget - used;
+        if (rest > 0) {
+            targets.addAll([
+                SELECT Id
+                FROM Juji_Jigyo_Oubo__c
+                WHERE Oubo_Juji_Jigyo__c = :jigyoId
+                AND Id NOT IN (
+                    SELECT Oubo_Meisa_Juji_Jigyo_Oubo__c FROM Juji_Jigyo_Oubo_Meisai__c
+                    WHERE Oubo_Meisa_Juji_Jigyo__c = :jigyoId AND Oubo_Meisa_Juji_Jigyo_Oubo__c != null
+                )
+                WITH USER_MODE
+                LIMIT :rest
+            ]);
+        }
+        return targets;
     }
 
     // 応募の従事事業応募明細を削除する（応募と明細は参照関係のため、応募の削除では連動削除されない）
@@ -554,10 +633,39 @@ public with sharing class Juj_JigyoOboTourokuController {
         return loginKaiId;
     }
 
-    // 共有を無視する検索（会員の検索のみに使う。条件に必ずログインユーザの所属税理士会を含めること）
-    private without sharing class CrossQuery {
-        List<Contact> members(String soql, Map<String, Object> binds) {
-            return (List<Contact>) Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
+    /**
+     * 会員の検索（without sharing。2026/12/14）
+     * ・会員は共有で支部ごとに参照が限られるため、支部をまたいで応募できるよう共有を無視して検索し、
+     *   ログインユーザの所属税理士会の会員に限る（所属事務所・法人の所属税理士会。47 5章 ⑤）
+     * ・所属税理士会がないユーザ（内部ユーザ等）は会で絞れないため、USER_MODE（共有に従う）で検索する
+     */
+    private without sharing class MemberQuery {
+        Contact find(String jujishaNo, String kaiId) {
+            Map<String, Object> binds = new Map<String, Object>{ 'jujishaNo' => jujishaNo };
+            String soql = 'SELECT Id, Kaii_Toroku_No__c, Name, Kaii_Kaiin_Name_Furigana_Sei__c, Kaii_Kaiin_Name_Furigana_Mei__c,'
+                + ' Kaii_Sibu__r.Jims_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c,'
+                + ' Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, Kaii_Taikai_Nengapi__c'
+                + ' FROM Contact'
+                + ' WHERE Kaii_Toroku_No__c = :jujishaNo';
+            AccessLevel mode = AccessLevel.USER_MODE;
+            if (kaiId != null) {
+                soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';
+                binds.put('kaiId', kaiId);
+                mode = AccessLevel.SYSTEM_MODE;
+            }
+            soql += ' LIMIT 1';
+            List<Contact> recs = Database.queryWithBinds(soql, binds, mode);
+            return recs.isEmpty() ? null : recs[0];
+        }
+
+        // 応募の会員の登録番号（ユーザモードで取得できた応募の会員に限って使う）
+        String torokuNo(Id memberId) {
+            List<Contact> recs = Database.queryWithBinds(
+                'SELECT Kaii_Toroku_No__c FROM Contact WHERE Id = :memberId LIMIT 1',
+                new Map<String, Object>{ 'memberId' => memberId },
+                AccessLevel.SYSTEM_MODE
+            );
+            return recs.isEmpty() ? null : recs[0].Kaii_Toroku_No__c;
         }
     }
 
@@ -568,26 +676,8 @@ public with sharing class Juj_JigyoOboTourokuController {
         }
         // 会員：支部コード・支部名は支部（参照）Kaii_Sibu__c の事務所・法人から、事務所住所・電話番号・FAX番号は会員から取得する
         // （AccountId は会員の事務所・法人であり、支部ではない）
-        // 会員は共有で支部ごとに参照が限られるため、支部をまたいで応募できるよう共有を無視して検索し、
-        // ログインユーザの所属税理士会の会員に限る（所属事務所・法人の所属税理士会。47 5章 ⑤。2026/12/14）
-        // 所属税理士会がないユーザ（内部ユーザ等）は、共有に従って検索する
-        Map<String, Object> binds = new Map<String, Object>{ 'jujishaNo' => jujishaNo };
-        String soql = 'SELECT Id, Kaii_Toroku_No__c, Name, Kaii_Kaiin_Name_Furigana_Sei__c, Kaii_Kaiin_Name_Furigana_Mei__c,'
-            + ' Kaii_Sibu__r.Jims_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c,'
-            + ' Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, Kaii_Taikai_Nengapi__c'
-            + ' FROM Contact'
-            + ' WHERE Kaii_Toroku_No__c = :jujishaNo';
-        String kaiId = loginUserKaiId();
-        List<Contact> members;
-        if (kaiId != null) {
-            soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId LIMIT 1';
-            binds.put('kaiId', kaiId);
-            members = new CrossQuery().members(soql, binds);
-        } else {
-            members = Database.queryWithBinds(soql + ' LIMIT 1', binds, AccessLevel.USER_MODE);
-        }
-        if (!members.isEmpty()) {
-            Contact m = members[0];
+        Contact m = new MemberQuery().find(jujishaNo, loginUserKaiId());
+        if (m != null) {
             JujishaInfo info = new JujishaInfo();
             info.jujishaType = TYPE_MEMBER;
             info.recordId = m.Id;

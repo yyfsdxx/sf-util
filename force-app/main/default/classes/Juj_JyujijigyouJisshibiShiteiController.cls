@@ -168,18 +168,56 @@ public with sharing class Juj_JyujijigyouJisshibiShiteiController {
         return recs.isEmpty() ? null : recs[0];
     }
 
+    // ログインユーザの所属税理士会（共通部品 Juj_CommonController.getLoginUserInfo().kaiId。内部ユーザ等は null）
+    // 1トランザクション内で1回だけ取得する
+    @TestVisible
+    private static String kaiIdForTest; // テスト用（外部ユーザを作成せずに所属税理士会を指定する）
+    private static Boolean kaiIdLoaded = false;
+    private static String loginKaiId;
+
+    private static String loginUserKaiId() {
+        if (Test.isRunningTest() && kaiIdForTest != null) {
+            return kaiIdForTest;
+        }
+        if (!kaiIdLoaded) {
+            loginKaiId = Juj_CommonController.getLoginUserInfo().kaiId;
+            kaiIdLoaded = true;
+        }
+        return loginKaiId;
+    }
+
+    /**
+     * 会員の検索（without sharing。JUJ080 と同じ。2026/12/22）
+     * ・会員は共有で支部ごとに参照が限られるため、共有を無視して検索し、ログインユーザの所属税理士会の会員に限る
+     *   （JUJ080 で支部をまたいで選択した会員でも本画面を開けるようにする）
+     * ・所属税理士会がないユーザ（内部ユーザ等）は会で絞れないため、USER_MODE（共有に従う）で検索する
+     */
+    private without sharing class MemberQuery {
+        Contact find(String jujishaNo, String kaiId) {
+            Map<String, Object> binds = new Map<String, Object>{ 'jujishaNo' => jujishaNo };
+            String soql = 'SELECT Id, Name FROM Contact WHERE Kaii_Toroku_No__c = :jujishaNo';
+            AccessLevel mode = AccessLevel.USER_MODE;
+            if (kaiId != null) {
+                soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';
+                binds.put('kaiId', kaiId);
+                mode = AccessLevel.SYSTEM_MODE;
+            }
+            soql += ' LIMIT 1';
+            List<Contact> recs = Database.queryWithBinds(soql, binds, mode);
+            return recs.isEmpty() ? null : recs[0];
+        }
+    }
+
     // 会員 → 相談員の順に取得する（取得できない場合は null）
     private static Jujisha findJujisha(String jujishaNo) {
         if (String.isBlank(jujishaNo)) {
             return null;
         }
-        List<Contact> members = [
-            SELECT Id, Name FROM Contact WHERE Kaii_Toroku_No__c = :jujishaNo WITH USER_MODE LIMIT 1
-        ];
-        if (!members.isEmpty()) {
+        Contact member = new MemberQuery().find(jujishaNo, loginUserKaiId());
+        if (member != null) {
             Jujisha j = new Jujisha();
-            j.memberId = members[0].Id;
-            j.name = members[0].Name;
+            j.memberId = member.Id;
+            j.name = member.Name;
             return j;
         }
         List<Soudanin_Master__c> sodanins = [

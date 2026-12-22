@@ -80,19 +80,17 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         if (String.isBlank(code)) {
             return null;
         }
+        // 従事事業の税理士会。従事事業が取得できない場合は、ログインユーザの税理士会とする（防御用。内部ユーザは null）
+        Id kaiId = kaiIdOf(selectJigyo(jujiJigyoNo, jujiBasyoNo, jisiNendo));
+        if (kaiId == null) {
+            kaiId = loginUserKaiId();
+        }
         if (nameType == NAME_TOROKU) {
-            List<Contact> recs = [
-                SELECT Name FROM Contact WHERE Kaii_Toroku_No__c = :code WITH USER_MODE LIMIT 1
-            ];
-            return recs.isEmpty() ? null : recs[0].Name;
+            // 会員は税理士会の会員に限り、共有に関係なく取得する（支部ユーザが他の支部の会員の氏名も表示できるように。2026/12/22）
+            return new MemberQuery().name(code, kaiId);
         }
         if (nameType == NAME_SHIBU) {
             // 従事事業の税理士会に所属する支部（支部区分あり）のうち、支部コードが一致するもの（税理士会自身を含む）
-            // 従事事業が取得できない場合は、ログインユーザの税理士会とする（防御用。内部ユーザは取得できない）
-            Id kaiId = kaiIdOf(selectJigyo(jujiJigyoNo, jujiBasyoNo, jisiNendo));
-            if (kaiId == null) {
-                kaiId = loginUserKaiId();
-            }
             if (kaiId == null) {
                 return null;
             }
@@ -277,15 +275,50 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             wheres.add('(' + memberWhere + ' OR ' + sodaninWhere + ')');
         }
 
-        // 受付番号の昇順。未採番（未設定・0）は先頭（未設定 → 0 → 1 … の順。同じ受付番号は登録順）
-        String soql =
-            'SELECT Id, Oubo_Uketuke_No__c, CreatedDate, Oubo_Kaiin__c, Oubo_Kaiin__r.Kaii_Toroku_No__c, Oubo_Kaiin__r.Name,' +
-            ' Oubo_Soudanin_Master__c, Oubo_Soudanin_Master__r.SouM_Sodanin_No__c, Oubo_Soudanin_Master__r.SouM_Sodanin_Name__c' +
-            ' FROM Juji_Jigyo_Oubo__c' +
-            ' WHERE ' + String.join(wheres, ' AND ') +
-            ' ORDER BY Oubo_Uketuke_No__c ASC NULLS FIRST, Id ASC' +
-            ' LIMIT ' + (maxRows + 1);
-        return Database.queryWithBinds(soql, binds, AccessLevel.USER_MODE);
+        return new ApplicationQuery().search(jigyoId, wheres, binds, maxRows + 1);
+    }
+
+    /**
+     * 応募の検索（without sharing。2026/12/22）
+     * ・応募は従事事業の主従のため、従事事業が見えれば応募もすべて見える。ただし応募の会員は共有で支部ごとに参照が限られ、
+     *   USER_MODE では他の支部の会員の項目（登録番号・氏名・支部）が取得できず、条件にも一致しない。
+     *   このため、ユーザモードで取得できた従事事業（selectJigyo）の応募に限り、共有を無視して検索する
+     * ・従事事業の条件は本クラスで必ず追加する
+     */
+    private without sharing class ApplicationQuery {
+        List<Juji_Jigyo_Oubo__c> search(Id jigyoId, List<String> wheres, Map<String, Object> binds, Integer limitRows) {
+            binds.put('scopeJigyoId', jigyoId);
+            // 受付番号の昇順。未採番（未設定・0）は先頭（未設定 → 0 → 1 … の順。同じ受付番号は登録順）
+            String soql =
+                'SELECT Id, Oubo_Uketuke_No__c, CreatedDate, Oubo_Kaiin__c, Oubo_Kaiin__r.Kaii_Toroku_No__c, Oubo_Kaiin__r.Name,' +
+                ' Oubo_Soudanin_Master__c, Oubo_Soudanin_Master__r.SouM_Sodanin_No__c, Oubo_Soudanin_Master__r.SouM_Sodanin_Name__c' +
+                ' FROM Juji_Jigyo_Oubo__c' +
+                ' WHERE Oubo_Juji_Jigyo__c = :scopeJigyoId AND ' + String.join(wheres, ' AND ') +
+                ' ORDER BY Oubo_Uketuke_No__c ASC NULLS FIRST, Id ASC' +
+                ' LIMIT ' + limitRows;
+            return Database.queryWithBinds(soql, binds, AccessLevel.SYSTEM_MODE);
+        }
+    }
+
+    /**
+     * 会員の氏名（without sharing。JUJ080 の会員の検索と同じ。2026/12/22）
+     * ・税理士会の会員（会員の事務所・法人の所属税理士会が一致）に限り、共有を無視して取得する
+     * ・税理士会がない場合（内部ユーザ等）は USER_MODE（共有に従う）で取得する
+     */
+    private without sharing class MemberQuery {
+        String name(String torokuNo, Id kaiId) {
+            Map<String, Object> binds = new Map<String, Object>{ 'torokuNo' => torokuNo };
+            String soql = 'SELECT Name FROM Contact WHERE Kaii_Toroku_No__c = :torokuNo';
+            AccessLevel mode = AccessLevel.USER_MODE;
+            if (kaiId != null) {
+                soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';
+                binds.put('kaiId', kaiId);
+                mode = AccessLevel.SYSTEM_MODE;
+            }
+            soql += ' LIMIT 1';
+            List<Contact> recs = Database.queryWithBinds(soql, binds, mode);
+            return recs.isEmpty() ? null : recs[0].Name;
+        }
     }
 
     private static void addRange(
@@ -319,8 +352,8 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         row.uketukeNo = app.Oubo_Uketuke_No__c;
         row.createdDate = app.CreatedDate?.format(DATETIME_FORMAT);
         if (app.Oubo_Kaiin__c != null) {
-            row.torokuNo = app.Oubo_Kaiin__r.Kaii_Toroku_No__c;
-            row.name = app.Oubo_Kaiin__r.Name;
+            row.torokuNo = app.Oubo_Kaiin__r?.Kaii_Toroku_No__c;
+            row.name = app.Oubo_Kaiin__r?.Name;
         } else {
             row.sodaninNo = app.Oubo_Soudanin_Master__r?.SouM_Sodanin_No__c;
             row.name = app.Oubo_Soudanin_Master__r?.SouM_Sodanin_Name__c;

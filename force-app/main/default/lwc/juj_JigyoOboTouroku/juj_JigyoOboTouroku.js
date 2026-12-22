@@ -715,12 +715,20 @@ export default class JujJigyoOboTouroku extends LightningElement {
         }
         this.isLoading = true;
         try {
-            await deleteAllApplications({ ...this.jigyoKey });
+            // 応募が多い場合、サーバは1回の呼出しで一部（応募単位）を削除し、残りがあれば true を返すため、繰り返し呼び出す
+            // （呼出しごとに別のトランザクション。途中でエラーになった場合も、それまでの削除は応募単位で確定する。2026/12/22）
+            let hasMore = true;
+            while (hasMore) {
+                // eslint-disable-next-line no-await-in-loop
+                hasMore = await deleteAllApplications({ ...this.jigyoKey });
+            }
             this.resetJujishaAndApplication();
             await this.refreshLastUketukeNo();
             this.showSuccess(MSG.DELETED);
         } catch (error) {
             this.showError(error);
+            // 途中まで削除済みの場合があるため、最終受付番号を取得し直す
+            await this.refreshLastUketukeNo();
         } finally {
             this.isLoading = false;
         }
