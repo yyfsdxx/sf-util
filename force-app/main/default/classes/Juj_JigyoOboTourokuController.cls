@@ -413,7 +413,8 @@ public with sharing class Juj_JigyoOboTourokuController {
             if (hasAssignment(jigyo.Id, new List<Juji_Jigyo_Oubo__c>{ app })) {
                 throw error(E_ASSIGNED);
             }
-            // 従事事業応募明細は主従関係により同時に削除される
+            // 従事事業応募明細は応募と参照関係のため（主従は従事事業。2026/12/22）、先に削除する
+            deleteDetails(new List<Juji_Jigyo_Oubo__c>{ app });
             Database.delete(new Juji_Jigyo_Oubo__c(Id = app.Id), AccessLevel.USER_MODE);
         } catch (JujiOboException e) {
             throw toAuraException(e);
@@ -443,10 +444,25 @@ public with sharing class Juj_JigyoOboTourokuController {
             // 事前チェック（checkDeleteAll）と同じチェックを、従事事業をロックして再度行う（防御用）
             List<Juji_Jigyo_Oubo__c> apps = selectDeleteAllTargets(toKey(jujiJigyoNo, jujiBasyoNo, jisiNendo), true);
             if (!apps.isEmpty()) {
+                // 従事事業応募明細は応募と参照関係のため（主従は従事事業。2026/12/22）、先に削除する
+                deleteDetails(apps);
                 Database.delete(apps, AccessLevel.USER_MODE);
             }
         } catch (JujiOboException e) {
             throw toAuraException(e);
+        }
+    }
+
+    // 応募の従事事業応募明細を削除する（応募と明細は参照関係のため、応募の削除では連動削除されない）
+    private static void deleteDetails(List<Juji_Jigyo_Oubo__c> apps) {
+        List<Juji_Jigyo_Oubo_Meisai__c> details = [
+            SELECT Id
+            FROM Juji_Jigyo_Oubo_Meisai__c
+            WHERE Oubo_Meisa_Juji_Jigyo_Oubo__c IN :apps
+            WITH USER_MODE
+        ];
+        if (!details.isEmpty()) {
+            Database.delete(details, AccessLevel.USER_MODE);
         }
     }
 

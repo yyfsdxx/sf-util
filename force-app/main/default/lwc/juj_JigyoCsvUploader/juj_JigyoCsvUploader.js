@@ -403,12 +403,14 @@ const LAYOUTS = {
 // ============================================================
 /**
  * 従事事業CSV登録 CSV の読込
- * 【確認済み】A-4 Shift_JIS／A-9 カンマ区切り・囲み文字なし／A-10 CRLF／D-49 見出し行あり
+ * 【確認済み】A-4 Shift_JIS／A-9 カンマ区切り。囲み文字（ダブルクォート）は任意（Excel で保存した値のカンマ・ダブルクォート。12/22）／A-10 CRLF／D-49 見出し行あり
+ *       項目内の改行は不可（囲み文字が閉じていない行は列数のエラー No.5）
  * 【仮】A-11 空行（カンマのみの行を含む。Excel で保存すると空行がカンマのみになるため）は末尾・途中とも読み飛ばす
  *       D-49 行番号は見出し行を 1 行目とするファイルの行番号
  */
 const ENCODING = 'shift_jis';
 const DELIMITER = ',';
+const QUOTE = '"';
 const LINE_BREAK = /\r\n|\n/; // CRLF（LF のみの改行も受け付ける）
 const HEADER_LINES = 1;
 const BLANK_LINE = /^,*$/; // 空行・カンマのみの行
@@ -443,9 +445,52 @@ async function readCsv(file) {
         if (lineNo <= HEADER_LINES || BLANK_LINE.test(line)) {
             return;
         }
-        rows.push({ lineNo, values: line.split(DELIMITER) });
+        rows.push({ lineNo, values: splitCsvLine(line) });
     });
     return { ok: true, rows };
+}
+
+/**
+ * 1 行を項目に分ける。ダブルクォートで囲んだ項目は 囲みの中のカンマを値に含め、"" を " とする（A-9）
+ * @param {string} line
+ * @returns {string[]} 囲み文字が閉じていない・閉じた後にカンマ以外がある場合は空の配列（列数のエラー No.5）
+ */
+function splitCsvLine(line) {
+    const values = [];
+    let i = 0;
+    for (;;) {
+        let value = '';
+        if (line[i] === QUOTE) {
+            i++;
+            for (;;) {
+                if (i >= line.length) {
+                    return [];
+                }
+                if (line[i] === QUOTE) {
+                    if (line[i + 1] !== QUOTE) {
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                value += line[i];
+                i++;
+            }
+            if (i < line.length && line[i] !== DELIMITER) {
+                return [];
+            }
+        } else {
+            const next = line.indexOf(DELIMITER, i);
+            const end = next < 0 ? line.length : next;
+            value = line.slice(i, end);
+            i = end;
+        }
+        values.push(value);
+        if (i >= line.length) {
+            return values;
+        }
+        i++; // 区切り文字
+    }
 }
 
 // ============================================================

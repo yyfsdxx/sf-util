@@ -97,6 +97,11 @@ def main(out):
         {**js0, **nobank, 'kozaSitei': '1'},
         {**js0, **nobank, 'kozaSitei': '0', 'kaisiJikoku': '1300', 'syuryoJikoku': '1700'},
     ]})
+    jg0 = ok['jigyo'][0]
+    small(out, '3-27', '01 のみ。囲み文字（A-9）：2 行目は 従事事業名 をダブルクォートで囲みカンマ・「""」を含む（エラーなし。値は CSV,テスト "事業"）、3 行目は囲みが閉じていない（No.5）', {'jigyo': [
+        {**jg0, 'jigyoName': '"CSV,テスト ""事業"""'},
+        {**jg0, 'jigyoNo': '9990009', 'jigyoName': '"閉じていない'},
+    ]})
 
     # ---------- 4. 整合性チェック（前提：juj_csv_e2e_insert.apex）----------
     w = {**make_e2e.WB, 'jigyoNo': '9980001', 'basyoNo': 'C000000001', 'nendo': '2026', 'torokuNo': '8810005'}

@@ -936,6 +936,7 @@ private class Juj_JigyoOboTourokuControllerTest {
         save(addRequest(SODANIN_NO));
         Juj_JigyoOboTourokuController.deleteAllApplications(JIGYO_NO, BASYO_NO, NENDO);
         Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
+        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo_Meisai__c], '明細も削除されること（応募とは参照関係）');
     }
 
     // 割当ありは1件も削除しない

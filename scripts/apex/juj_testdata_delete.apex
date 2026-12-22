@@ -49,6 +49,7 @@ List<Juji_Jigyo__c> jigyos = [
     WHERE Juji_Juji_Jigyo_No__c IN :JIGYO_NOS AND Juji_Jisi_Nendo__c = :NENDO
 ];
 List<Juji_Jigyo_Oubo__c> oubos = [SELECT Id FROM Juji_Jigyo_Oubo__c WHERE Oubo_Juji_Jigyo__c IN :jigyos];
+List<Juji_Jigyo_Oubo_Meisai__c> ouboMeisais = [SELECT Id FROM Juji_Jigyo_Oubo_Meisai__c WHERE Oubo_Meisa_Juji_Jigyo__c IN :jigyos];
 List<Contact> members = [SELECT Id, Kaii_Toroku_No__c, Name FROM Contact WHERE Kaii_Toroku_No__c IN :DELETE_KAIIN_NOS];
 List<Soudanin_Master__c> sodanins = [SELECT Id, SouM_Sodanin_No__c, SouM_Sodanin_Name__c FROM Soudanin_Master__c WHERE SouM_Sodanin_No__c IN :DELETE_SODANIN_NOS];
 List<Juji_Basyo_Master__c> basyos = [SELECT Id, JujM_Juji_Basyo_No__c, JujM_Juji_Basyo_Name__c FROM Juji_Basyo_Master__c WHERE JujM_Juji_Basyo_No__c IN :DELETE_BASYO_NOS];
@@ -74,8 +75,9 @@ deleteStaffs.addAll([SELECT Id, Name FROM Contact WHERE AccountId IN :accounts A
 List<String> relationNames = new List<String>{ RELATION_PREFIX + ACCOUNT_NAMES[0], RELATION_PREFIX + ACCOUNT_NAMES[1], OLD_RELATION_NAME };
 List<AccountRelationship> accRelations = [SELECT Id FROM AccountRelationship WHERE Name IN :relationNames AND AccountFromId = :STAFF_ACCOUNT_ID];
 
-// 応募（応募明細は主従で連動削除）→ 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
+// 応募明細（応募とは参照関係のため先に削除。2026/12/22）→ 応募 → 従事事業（明細・割当・応募明細は主従で連動削除）→ 会員・職員・相談員 → 従事場所マスタ → 事務所・法人
 // ※ 借用の Account（STAFF_ACCOUNT_ID）・ACC1・ACC2 は削除しない。職員の Contact はユーザがない場合のみ削除する
+delete ouboMeisais;
 delete oubos;
 delete jigyos;
 delete members;
