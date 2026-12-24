@@ -247,9 +247,9 @@ public with sharing class Juj_JigyoCsvCheckController {
     private Map<Id, Map<Date, Decimal>> meisaiByJigyo = new Map<Id, Map<Date, Decimal>>(); // 従事事業 → 実施年月日 → 募集人数
     private Map<Id, Map<Date, Map<String, Integer>>> meisaiSlotsByJigyo = new Map<Id, Map<Date, Map<String, Integer>>>(); // 従事事業 → 実施年月日 → 時間帯（HHmm-HHmm）→ 募集人数（D-55）
     private Set<String> wariSameKeys = new Set<String>(); // 従事事業|従事者|従事年月日|時間帯（No.68・73・74）
-    private Set<String> wariNoJujiKeys = new Set<String>(); // wariSameKeys のうち 従事フラグ≠1 のもの（実績の登録時に従事フラグを更新する割当。No.97）
+    private Set<String> wariNoJujiKeys = new Set<String>(); // wariSameKeys のうち 従事フラグ≠1 のもの（実績の登録時に従事フラグを更新する割当。No.5-4）
     @TestVisible
-    private Map<String, Integer> wariUpdateCounts = new Map<String, Integer>(); // 事業キー → 実績の登録時に従事フラグを更新する既存の割当の件数（No.97。LWC が全呼出し分を合計して判定する）
+    private Map<String, Integer> wariUpdateCounts = new Map<String, Integer>(); // 事業キー → 実績の登録時に従事フラグを更新する既存の割当の件数（No.5-4。LWC が全呼出し分を合計して判定する）
     private Set<String> jissSameKeys = new Set<String>(); // 従事事業|従事者|従事年月日|時間帯（No.73・74・91）
     private Set<String> ouboKeys = new Set<String>(); // 従事事業|従事者
     private Map<String, Id> ouboPersonByUketukeNo = new Map<String, Id>(); // 従事事業|受付番号 → 従事者（No.48）
@@ -976,7 +976,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (person != null && c.existing != null && jissSameKeys.contains(c.existing.Id + '|' + k + '|' + slot)) {
             add(r, 91, 'WLP029-0008', X_JUJI_NENGAPI_JIKANTAI, X_TOROKU_NO);
         }
-        // No.97：登録時に従事フラグを更新する既存の割当を数える（登録の更新条件と同じ。判定は LWC）
+        // No.5-4：登録時に従事フラグを更新する既存の割当を数える（登録の更新条件と同じ。判定は LWC）
         if (person != null && c.existing != null && wariNoJujiKeys.contains(c.existing.Id + '|' + k + '|' + slot)) {
             Integer count = wariUpdateCounts.get(c.key);
             wariUpdateCounts.put(c.key, count == null ? 1 : count + 1);

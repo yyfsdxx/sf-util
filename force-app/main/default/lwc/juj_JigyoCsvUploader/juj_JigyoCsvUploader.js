@@ -60,7 +60,7 @@ const TEMPLATES = {
     // 件数上限（No.5-2・5-3。12/10 決定、「44」）。ID・文言は仮【要確認 C-8】
     'WLP029-0034': '取込データの行数（xxxxx 行）が 1 回に登録できる上限（yyyyy 行）を超えています。ファイルを分けて登録してください。',
     'WLP029-0035': '従事事業（xxxxx）の行数（yyyyy 行）が 1 事業で 1 回に登録できる上限（zzzzz 行）を超えています。この事業のデータは複数回に分けて登録してください。',
-    // No.97（12/23）。件数の上限値は出さず、必ず登録できる行数を案内する（No.5-3 の 6,000 行と混同しないため）
+    // No.5-4（12/23）。件数の上限値は出さず、必ず登録できる行数を案内する（No.5-3 の 6,000 行と混同しないため）
     'WLP029-0036': '従事事業（xxxxx）は、実績の登録時に登録済みの割当も更新するため、1 回に登録できる件数を超えています。この事業の実績を yyyyy 行以下に分けて登録してください。',
     'SYSTEM-5101': '[xxxxx] を入力してください。',
     'SYSTEM-5102': '[xxxxx] には [yyyyy] のみ入力可能です。zzzzz',
@@ -524,7 +524,7 @@ const KUBUN = {
  * エラー 1 件
  * @param {object} file    対象ファイル（fileKey・fileName・order・label）
  * @param {?number} lineNo 行番号（ファイル単位のエラーは null）
- * @param {number} checkNo チェック No.（設計書「31」）
+ * @param {number} checkNo チェック No.（設計書「43」■4。並べ替えに使うため数値。5-4 は 5.4）
  * @param {string} messageId メッセージ ID
  * @param {string} [x] @param {string} [y] @param {string} [z] 置換値
  */
@@ -1359,11 +1359,11 @@ const MAX_ROWS_PER_IMPORT = 120000; // No.5-2 1 回の取込（画面の待ち�
 const MAX_ROWS_PER_JIGYO = 6000; // No.5-3 1 事業（1 事業＝1 トランザクションのガバナ制限）
 
 /**
- * No.97 1 事業の登録の DML 行数（取込データの行数 ＋ 従事フラグを更新する既存の割当の件数）
+ * No.5-4 1 事業の登録の DML 行数（取込データの行数 ＋ 従事フラグを更新する既存の割当の件数）
  * Salesforce の上限は 1 トランザクション 10,000 行。超えると事業ごと登録できないため、余裕をみて 9,000 で判定する（12/23）
  */
 const MAX_DML_ROWS_PER_JIGYO = 9000;
-/** No.97 のメッセージで案内する 実績の行数：1 事業 6,000 行以内なので、実績が 3,000 行以下なら 6,000＋3,000＝9,000 以下になる */
+/** No.5-4 のメッセージで案内する 実績の行数：1 事業 6,000 行以内なので、実績が 3,000 行以下なら 6,000＋3,000＝9,000 以下になる */
 const SAFE_JISSEKI_ROWS = MAX_DML_ROWS_PER_JIGYO - MAX_ROWS_PER_JIGYO;
 
 const formatCount = (n) => n.toLocaleString('ja-JP');
@@ -1655,7 +1655,7 @@ const REGISTER_JIGYO_PER_CALL = 10;
 const rowCountOf = (g) => FILE_KEYS.reduce((sum, fileKey) => sum + g.files[fileKey].length, 0);
 
 /**
- * No.97 1 事業の登録の DML 行数（エラーは実績の最初の行に付ける）
+ * No.5-4 1 事業の登録の DML 行数（エラーは実績の最初の行に付ける。既存の割当の件数が必要なため、整合性チェックで判定する）
  * 既存の割当の更新は実績の行だけで発生するため、超える場合は必ず実績の行がある（取込データの行数だけなら No.5-3 で 6,000 行以内）
  * @param {Map<string, number>} wariUpdateCounts 事業キー → 従事フラグを更新する既存の割当の件数（Apex の整合性チェックの結果）
  */
@@ -1664,7 +1664,7 @@ function checkDmlRows(groups, wariUpdateCounts) {
         .filter((g) => rowCountOf(g) + (wariUpdateCounts.get(g.key) || 0) > MAX_DML_ROWS_PER_JIGYO)
         .map((g) => {
             const first = g.files[FILE_KEY.JISSEKI].reduce((a, b) => (b.lineNo < a.lineNo ? b : a));
-            return createError(KUBUN.CATEGORY2, first.file, first.lineNo, 97, 'WLP029-0036', jigyoLabel(g), formatCount(SAFE_JISSEKI_ROWS));
+            return createError(KUBUN.CATEGORY2, first.file, first.lineNo, 5.4, 'WLP029-0036', jigyoLabel(g), formatCount(SAFE_JISSEKI_ROWS));
         });
 }
 
@@ -2058,7 +2058,7 @@ export default class JujJigyoCsvUploader extends LightningElement {
     /** Apex の整合性チェックを順番に呼び出す（5 秒を超える同期リクエストは組織全体で同時 10 件までのため、並列にしない【要確認 F-7】） */
     async callCategory2Apex(requests, filesByKey) {
         const errors = [];
-        const wariUpdateCounts = new Map(); // 事業キー → 従事フラグを更新する既存の割当の件数（事業が複数の呼出しに分かれるため合計する。No.97）
+        const wariUpdateCounts = new Map(); // 事業キー → 従事フラグを更新する既存の割当の件数（事業が複数の呼出しに分かれるため合計する。No.5-4）
         for (const requestJson of requests) {
             // eslint-disable-next-line no-await-in-loop
             const result = await checkCategory2({ requestJson });

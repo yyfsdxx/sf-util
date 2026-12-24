@@ -669,7 +669,7 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('jisseki:9:89'), '他の会の法人は対象外');
     }
 
-    // 実績の登録時に従事フラグを更新する既存の割当の件数（No.97。判定は LWC）
+    // 実績の登録時に従事フラグを更新する既存の割当の件数（No.5-4。判定は LWC）
     @IsTest
     static void wariUpdateCounts() {
         List<Juj_JigyoCsvCheckController.JigyoData> jigyoList = new List<Juj_JigyoCsvCheckController.JigyoData>{
