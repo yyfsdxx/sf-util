@@ -107,6 +107,8 @@ for (List<String> d : defs) {
         Juji_Internet_Bosyu_Kubun__c = '1', Juji_Internet_Bosyu_Taisyo__c = '0',
         Juji_Internet_Bosyu_Kikan_From__c = Date.newInstance(2026, 10, 1), Juji_Internet_Bosyu_Kikan_To__c = Date.newInstance(2026, 12, 31),
         Juji_Sakusei_Sibu_Code__c = d[1], Juji_Sibu_User_Sosa__c = d[2],
+        Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '1', Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '1',
+        Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '1', Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '1',
         Juji_Skill_Syotoku_Zei__c = true, Juji_Skill_Hojin_Zei__c = true, Juji_Skill_Sisan_Zei__c = true, Juji_Skill_Syohi_Zei__c = true,
         Juji_Skill_Kaisyaho__c = true, Juji_Skill_Zaimu_Kaikei__c = true, Juji_Skill_Joto_Sanrin__c = true, Juji_Skill_Zoyo_Zei__c = true));
 }

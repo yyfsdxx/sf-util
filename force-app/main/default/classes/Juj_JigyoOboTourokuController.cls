@@ -111,7 +111,7 @@ public with sharing class Juj_JigyoOboTourokuController {
     @TestVisible
     private static final String REQUIRED_ON = '1'; // 必須入力フラグの API 参照名（1＝必須、0＝省略可）
     @TestVisible
-    private static final String OPTIONAL_OFF = '0'; // 任意入力フラグの API 参照名（0＝禁止、1＝許可）
+    private static final String OPTIONAL_ON = '1'; // 任意入力フラグの API 参照名（1＝許可、0＝禁止）
 
     // 共通部品の引数
     private static final String OBO_OBJECT_NAME = 'Juji_Jigyo_Oubo__c'; // 排他チェックの対象
@@ -967,17 +967,17 @@ public with sharing class Juj_JigyoOboTourokuController {
     }
 
     // 事業の必須入力フラグ・任意入力フラグ → 画面の入力制御
-    // 未設定の場合は制限しない（必須入力フラグは「省略可」、任意入力フラグは「許可」として扱う）
+    // 未設定の場合は、必須入力フラグは「省略可」、任意入力フラグは「禁止」として扱う（CSV 登録と同じ）
     private static InputControl getInputControl(Juji_Jigyo__c jigyo) {
         InputControl ctrl = new InputControl();
         ctrl.requiredWeekday = jigyo.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c == REQUIRED_ON;
         ctrl.requiredKanoubi = jigyo.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c == REQUIRED_ON;
         ctrl.requiredKibouNissu = jigyo.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c == REQUIRED_ON;
         ctrl.requiredSkill = jigyo.Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c == REQUIRED_ON;
-        ctrl.optionalSkill = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c != OPTIONAL_OFF;
-        ctrl.optionalSkillNote = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c != OPTIONAL_OFF;
-        ctrl.optionalChosho = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c != OPTIONAL_OFF;
-        ctrl.optionalSodanKamoku = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c != OPTIONAL_OFF;
+        ctrl.optionalSkill = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c == OPTIONAL_ON;
+        ctrl.optionalSkillNote = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c == OPTIONAL_ON;
+        ctrl.optionalChosho = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c == OPTIONAL_ON;
+        ctrl.optionalSodanKamoku = jigyo.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c == OPTIONAL_ON;
         // スキルの対象税目：対象税目フラグが ON の科目（応募の項目名。画面の表示順）
         ctrl.skillTargets = new List<String>();
         for (String field : SKILL_FIELDS) {

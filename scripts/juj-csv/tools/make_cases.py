@@ -70,6 +70,12 @@ def main(out):
     ok = make_testdata.OK_ROWS
     e2e = make_e2e.OK_ROWS
 
+    # ---------- 2. ファイル単位のチェック ----------
+    # 見出し行のない 01（1 行目からデータ）
+    os.makedirs(os.path.join(out, '2-13'), exist_ok=True)
+    write_csv(os.path.join(out, '2-13', FILE_NAME['jigyo']), [to_line('jigyo', r) for r in ok['jigyo']])
+    CASES.append(('2-13', '01 のみ。見出し行がない（1 行目からデータ）→ 対象ファイルのフォーマットが不正です。（No.5、画面頭部）'))
+
     # ---------- 3. ファイル内チェック（org のデータ不要。指定のファイルだけ取り込む）----------
     j = ok['jigyo'][0]
     small(out, '3-10', '01 のみ。No.11 旅費規程：2 行目 交通費額 1000（エラー）、3 行目 0・4 行目 空（エラーなし）', {'jigyo': [
@@ -102,12 +108,54 @@ def main(out):
         {**jg0, 'jigyoName': '"CSV,テスト ""事業"""'},
         {**jg0, 'jigyoNo': '9990009', 'jigyoName': '"閉じていない'},
     ]})
+    small(out, '3-28', '01・02・03・06。マイナスの値（-3）は 形式（No.8）ではなく 範囲チェック（No.10・11・31・44・51・85）のエラーになる。'
+                       '06 の 3 行目（従事事績＝3-）は No.8', {
+        'jigyo': [
+            {**jg0, 'syakingaku': '-3', 'kotuhigaku': '-3'},
+            {**jg0, 'jigyoNo': '9990009', 'syakinHoho': '0', 'syakingaku': '-3', 'tyosyoSyakin': '', 'kotuhiHoho': '0', 'kotuhigaku': '-3', 'tyosyoKotuhi': ''},
+        ],
+        'meisai': [{**ok['meisai'][0], 'bosyuNinzu': '-3', 'jisiJikantai': ''}],
+        'oubo': [{**o[0], 'uketukeNo': '-3', 'kiboNisu': '-3'}],
+        'jisseki': [
+            {**js0, 'jujiJiseki': '-3'},
+            {**js0, 'jujiJiseki': '3-', 'kaisiJikoku': '1300', 'syuryoJikoku': '1700'},
+        ],
+    })
+
+    small(out, '3-29', '01・06。No.13 旅費規程：支払調書区分（交通費）＝0（2 行目。エラー）・空（3 行目。エラーなし）。'
+                       'No.8 従事事績の桁：1234（06 の 2 行目）・1.234（3 行目）', {
+        'jigyo': [
+            {**jg0, 'kotuhiHoho': '5', 'kotuhigaku': '0', 'tyosyoKotuhi': '0'},
+            {**jg0, 'jigyoNo': '9990009', 'kotuhiHoho': '5', 'kotuhigaku': '0', 'tyosyoKotuhi': ''},
+        ],
+        'jisseki': [
+            {**js0, 'jujiJiseki': '1234'},
+            {**js0, 'jujiJiseki': '1.234', 'kaisiJikoku': '1300', 'syuryoJikoku': '1700'},
+        ],
+    })
+
+    small(out, '3-30', '06 のみ。No.6：謝金支払方法・交通費支払方法 が空（2 行目。エラー 2 件）・0（3 行目。エラーなし）', {'jisseki': [
+        {**js0, 'syakinHoho': '', 'kotuhiHoho': ''},
+        {**js0, 'syakinHoho': '0', 'kotuhiHoho': '0', 'tyosyoKotuhi': '', 'tyosyoKotuhiName': '',
+         'syakingaku': '0', 'syakinSyohi': '0', 'syakinGensen': '0', 'kotuhigaku': '0', 'kotuhiSyohi': '0', 'kotuhiGensen': '0',
+         'tyoseiKingaku': '', 'furikomigaku': '', 'kaisiJikoku': '1300', 'syuryoJikoku': '1700'},
+    ]})
 
     # ---------- 4. 整合性チェック（前提：juj_csv_e2e_insert.apex）----------
     w = {**make_e2e.WB, 'jigyoNo': '9980001', 'basyoNo': 'C000000001', 'nendo': '2026', 'torokuNo': '8810005'}
     small(out, '4-11', '05 のみ。前提：juj_csv_case_4-11.apex（8810005 の懲戒処分を 2026/11/01～11/06 に変更）。'
                        '2 行目 11/06（終了日。エラー）、3 行目 11/07（翌日。エラーなし）',
           {'wariate': [{**w, 'jujiNengapi': '20261106'}, {**w, 'jujiNengapi': '20261107'}]})
+    h = {'jujiNengapi': '20261107', 'zeirisiKubun': '2', 'syakinGensen': '0'}
+    small(out, '4-13', '06 のみ。前提：juj_csv_case_4-13.apex（他の会の法人 990002-001 を登録）。No.89：'
+                       '2 行目 法人番号 990001・枝番 1（001 として検索。エラーなし）、3 行目 法人番号 990002・枝番 001（他の会の法人。エラー）',
+          {'jisseki': [make_e2e.r('jisseki', make_e2e.X1, torokuNo=make_e2e.M3, hojinNo='990001', hojinEdaban='1', **h),
+                       make_e2e.r('jisseki', make_e2e.X1, torokuNo=make_e2e.M8, hojinNo='990002', hojinEdaban='001', **h)]})
+
+    small(out, '4-15', '03 のみ。No.46 は No.45・47 と独立：2 行目 相談員マスタにない 9881099・会員区分＝会員（No.45・46）、'
+                       '3 行目 既存の応募がある 8810001・会員区分＝非会員（No.46・47）',
+          {'oubo': [make_e2e.r('oubo', make_e2e.X1, torokuNo='9881099', uketukeNo='13', kaiinKubun='1'),
+                    make_e2e.r('oubo', make_e2e.X1, torokuNo=make_e2e.M1, uketukeNo='14', kaiinKubun='2')]})
 
     # ---------- 6. 登録（前提：juj_csv_e2e_insert.apex。登録後は juj_csv_e2e_delete_registered.apex）----------
     def e2e_copy(edit_jigyo=None, edit_row=None, keys=None):
@@ -160,6 +208,14 @@ def main(out):
 
     # ---------- 7. 大量データ（前提：juj_csv_vol_setup.apex（会員 500 人））----------
     volume(out, '7-6', 'vol_S を 1 日 3 時間帯（0900-1140・1140-1420・1420-1700）', (20, 15, 5, 3, 1), t=3)
+    # 7-7：1 事業・30 日 × 40 人 × 4 時間帯＝割当 4,800 件（従事フラグ 0）を登録した後、実績だけを取り込む（No.97。会員は 40 人）
+    v, _m = make_volume.build(1, 30, 40, 30, 0, t=4)
+    js = v['jisseki']
+    small(out, '7-7/1', '01・02・05。1 事業・割当 4,800 件（従事フラグ 0）。4,831 行。前提：juj_csv_vol_setup.apex（会員 40 人以上）。登録まで成功',
+          {'jigyo': v['jigyo'], 'meisai': v['meisai'], 'wariate': [{**w, 'jujiFlag': '0'} for w in v['wariate']]})
+    small(out, '7-7/2', f'06 のみ。7-7/1 の割当の実績 {len(js):,} 行（実績 4,800＋割当の更新 4,800＝9,600 → No.97 エラー 1 件）', {'jisseki': js})
+    small(out, '7-7/3', '06 のみ。7-7/2 の 1～3,000 行目（3,000＋3,000＝6,000。登録まで成功）', {'jisseki': js[:3000]})
+    small(out, '7-7/4', f'06 のみ。7-7/2 の残り {len(js) - 3000:,} 行（登録まで成功）', {'jisseki': js[3000:]})
 
     with open(os.path.join(out, 'README.md'), 'w', encoding='utf-8') as f:
         f.write('# 単体テスト ケース別データ（「48」「48-2」）\n\n'

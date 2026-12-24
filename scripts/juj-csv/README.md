@@ -27,6 +27,8 @@
 | `apex/e2e/juj_csv_e2e_delete_registered.apex` | 削除 | CSV で登録したデータのみ削除し、insert 直後の状態に戻す（e2e_ok 等を繰り返し取り込むとき）|
 | `apex/e2e/juj_csv_e2e_delete.apex` | 削除 | e2e のデータをすべて削除（insert のやり直しの前。旧相談員 8810009・8810019 も対象）|
 | `apex/e2e/juj_csv_case_4-11.apex` | 変更 | 48 の 4-11 用：8810005 の懲戒処分の期間を 2026/11/01～11/06 に変更（戻す：e2e_delete → e2e_insert）|
+| `apex/e2e/juj_csv_case_4-13.apex` | 登録 | 48 の 4-13 用：他の会の法人 990002-001 を登録。12/23 より前に登録した 法人 990001-001 に 所属税理士会 がない場合は設定する（e2e_delete で削除される）|
+| `apex/e2e/juj_csv_nini_flag_update.apex` | 変更 | 12/23 より前に e2e_insert・perm_insert で登録した従事事業（9980001～9980099）を、登録し直さずに使う場合に 1 回だけ実行：空の 応募時任意入力項目フラグ に 1（許可）を設定する |
 | `apex/perm/juj_csv_perm_insert.apex` | 登録 | 権限テストの前提（e2e_insert の後に実行）。先頭の `USER_SIBU_ID` に取込ユーザ（支部ユーザ）の支部の Account ID を指定する（支部コード S・所属税理士会はこの Account から取得）。S の従事場所 C000000005、S の支部ユーザから見た既存の事業 ア～オ（9980061～9980065：ア 作成＝S、イ 本会・可能・支部 S、ウ 本会・可能・他支部、エ 本会・不可、オ 作成＝他支部）と明細、他支部の会員 8810061、ウ の割当（8-7）。他支部は e2e の 972（S が 972 の場合は 971）。作成支部コードの本会は 所属税理士会の Account の支部コード |
 | `apex/perm/juj_csv_perm_delete.apex` | 削除 | 権限テストのデータ（perm_insert・data/perm で登録した 9980061～9980075、会員 8810061、従事場所 C000000005）のみ削除。e2e のデータは残す。e2e_delete より先に実行する |
 | `apex/vol/juj_csv_vol_setup.apex` | 登録（繰り返し）| 大量データの前提：マスタ（従事場所 C000000081・支部 981・銀行 9801）、会員 883xxxx。税理士会は `KAI_NAME`（e2e と同じ）、所有者は `OWNER_ID`（空＝実行ユーザ）。会員数は先頭の `MEMBERS`（各 zip の summary.md の「必要な会員数」以上）|

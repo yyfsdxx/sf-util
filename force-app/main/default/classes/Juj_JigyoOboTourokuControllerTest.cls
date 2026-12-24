@@ -235,15 +235,15 @@ private class Juj_JigyoOboTourokuControllerTest {
         Assert.areEqual('001', get(r, 'jigyo.shibuCode'));
         Assert.areEqual('テスト支部', get(r, 'jigyo.shibuName'), '支部名は Jims_Sibu_Name__c（Name ではない）');
         Assert.areEqual(5, num(r, 'jigyo.lastUketukeNo'));
-        // 入力フラグが未設定の場合は制限しない（必須なし・すべて入力可）
+        // 入力フラグが未設定の場合は 必須なし・任意入力項目は入力不可（禁止）
         Assert.areEqual(false, get(r, 'jigyo.inputControl.requiredWeekday'));
         Assert.areEqual(false, get(r, 'jigyo.inputControl.requiredKanoubi'));
         Assert.areEqual(false, get(r, 'jigyo.inputControl.requiredKibouNissu'));
         Assert.areEqual(false, get(r, 'jigyo.inputControl.requiredSkill'));
-        Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalSkill'));
-        Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalSkillNote'));
-        Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalChosho'));
-        Assert.areEqual(true, get(r, 'jigyo.inputControl.optionalSodanKamoku'));
+        Assert.areEqual(false, get(r, 'jigyo.inputControl.optionalSkill'));
+        Assert.areEqual(false, get(r, 'jigyo.inputControl.optionalSkillNote'));
+        Assert.areEqual(false, get(r, 'jigyo.inputControl.optionalChosho'));
+        Assert.areEqual(false, get(r, 'jigyo.inputControl.optionalSodanKamoku'));
         // 対象税目フラグがすべて OFF の場合は対象の科目なし
         Assert.areEqual(0, ((List<Object>) get(r, 'jigyo.inputControl.skillTargets')).size());
     }
@@ -256,10 +256,10 @@ private class Juj_JigyoOboTourokuControllerTest {
         j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = '0'; // 省略可
         j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c = Juj_JigyoOboTourokuController.REQUIRED_ON;
         j.Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = Juj_JigyoOboTourokuController.REQUIRED_ON;
-        j.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = Juj_JigyoOboTourokuController.OPTIONAL_OFF;
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '0'; // 禁止
         j.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '1'; // 許可
-        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = Juj_JigyoOboTourokuController.OPTIONAL_OFF;
-        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = Juj_JigyoOboTourokuController.OPTIONAL_OFF;
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '0'; // 禁止
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '0'; // 禁止
         j.Juji_Skill_Syotoku_Zei__c = true; // 所得税
         j.Juji_Skill_Zoyo_Zei__c = true; // 贈与税
         update j;

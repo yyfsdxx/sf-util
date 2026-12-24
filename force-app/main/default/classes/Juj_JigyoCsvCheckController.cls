@@ -43,9 +43,9 @@ public with sharing class Juj_JigyoCsvCheckController {
     private static final String CSV_HIKAIIN = '2'; // 会員区分：非会員
 
     // 既存データ（選択リスト）の値
-    private static final String FLAG_ON = '1'; // 割当フラグ・確定フラグ【要確認 D-21】
+    private static final String FLAG_ON = '1'; // 割当フラグ・確定フラグ・従事フラグ【要確認 D-21】
     private static final String HISU_ON = '1'; // 応募時必須入力項目フラグ「必須」（0：省略可。従事事業の選択リストはコード。D-53）
-    private static final String NINI_OFF = '0'; // 応募時任意入力項目フラグ「禁止」（1：許可）
+    private static final String NINI_ON = '1'; // 応募時任意入力項目フラグ「許可」（0：禁止）
     private static final String SOSA_KANO = '1'; // 支部ユーザ操作「可能」（2：不可）
     private static final Set<String> TYOKAI_KUBUN_TEISI = new Set<String>{ '業務停止', '業務禁止' }; // No.67 懲戒区分（API 参照名＝表示ラベル）
     private static final String IKKATSU_START_FORMAT = 'yyyy年M月d日 HH:mm'; // No.25・30 開始日時（共通部品と同じ形式）
@@ -219,13 +219,13 @@ public with sharing class Juj_JigyoCsvCheckController {
         CheckRequest request = (CheckRequest) JSON.deserialize(requestJson, CheckRequest.class);
         Map<String, Object> user = resolveLoginUser();
         kaiIdForQuery = (Id) user.get('kaiId');
-        List<CheckError> errors = check(
+        Juj_JigyoCsvCheckController service = run(
             request.jigyoList,
             (String) user.get('userType'),
             (String) user.get('sibuCode'),
             (String) user.get('honkaiSibuCode')
         );
-        return new Map<String, Object>{ 'errors' => errors };
+        return new Map<String, Object>{ 'errors' => service.errors, 'wariUpdateCounts' => service.wariUpdateCounts };
     }
 
     // ============================================================
@@ -247,6 +247,9 @@ public with sharing class Juj_JigyoCsvCheckController {
     private Map<Id, Map<Date, Decimal>> meisaiByJigyo = new Map<Id, Map<Date, Decimal>>(); // 従事事業 → 実施年月日 → 募集人数
     private Map<Id, Map<Date, Map<String, Integer>>> meisaiSlotsByJigyo = new Map<Id, Map<Date, Map<String, Integer>>>(); // 従事事業 → 実施年月日 → 時間帯（HHmm-HHmm）→ 募集人数（D-55）
     private Set<String> wariSameKeys = new Set<String>(); // 従事事業|従事者|従事年月日|時間帯（No.68・73・74）
+    private Set<String> wariNoJujiKeys = new Set<String>(); // wariSameKeys のうち 従事フラグ≠1 のもの（実績の登録時に従事フラグを更新する割当。No.97）
+    @TestVisible
+    private Map<String, Integer> wariUpdateCounts = new Map<String, Integer>(); // 事業キー → 実績の登録時に従事フラグを更新する既存の割当の件数（No.97。LWC が全呼出し分を合計して判定する）
     private Set<String> jissSameKeys = new Set<String>(); // 従事事業|従事者|従事年月日|時間帯（No.73・74・91）
     private Set<String> ouboKeys = new Set<String>(); // 従事事業|従事者
     private Map<String, Id> ouboPersonByUketukeNo = new Map<String, Id>(); // 従事事業|受付番号 → 従事者（No.48）
@@ -295,9 +298,20 @@ public with sharing class Juj_JigyoCsvCheckController {
         String userSibuCode,
         String honkaiSibuCode
     ) {
+        return run(jigyoList, userType, userSibuCode, honkaiSibuCode).errors;
+    }
+
+    /** 整合性チェックを行い、結果（errors・wariUpdateCounts）を持つインスタンスを返す */
+    @TestVisible
+    private static Juj_JigyoCsvCheckController run(
+        List<JigyoData> jigyoList,
+        String userType,
+        String userSibuCode,
+        String honkaiSibuCode
+    ) {
         Juj_JigyoCsvCheckController service = new Juj_JigyoCsvCheckController(userType, userSibuCode, honkaiSibuCode);
         if (jigyoList == null || jigyoList.isEmpty()) {
-            return service.errors;
+            return service;
         }
         List<Ctx> contexts = new List<Ctx>();
         for (JigyoData jigyo : jigyoList) {
@@ -307,7 +321,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         for (Ctx c : contexts) {
             service.checkJigyo(c);
         }
-        return service.errors;
+        return service;
     }
 
     /**
@@ -455,9 +469,9 @@ public with sharing class Juj_JigyoCsvCheckController {
             }
         }
 
-        // 事務所・法人（No.89）：法人番号＋法人番号枝番【要確認 D-23】
+        // 事務所・法人（No.89）：法人番号＋法人番号枝番【要確認 D-23】。従事事業の会の法人に絞る（12/23）
         if (!hojinNos.isEmpty()) {
-            for (Account a : cross.hojins(hojinNos)) {
+            for (Account a : queryHojins(hojinNos, jigyoKaiIds(basyoByNo.values(), kaiIdForQuery))) {
                 hojinKeys.add(hojinKey(a.Jims_Hojin_No__c, a.Jims_Hojin_No_Edaban__c));
             }
         }
@@ -494,6 +508,7 @@ public with sharing class Juj_JigyoCsvCheckController {
 
         // 会員・相談員マスタ（No.45・58・66・86・88）。退会者も含める【要確認 D-42】
         // 登録番号が 9 で始まる 7 桁なら相談員、それ以外は会員（12/01。D-16）。親税理士番号は会員のみ
+        // 会員は 従事事業の会（従事場所マスタの税理士会）の Contact に絞る（転会すると会ごとに同じ登録番号の Contact がある。B-31）
         Set<String> kaiinNos = new Set<String>(oyaNos);
         Set<String> soudaninNos = new Set<String>();
         for (String no : torokuNos) {
@@ -501,8 +516,10 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
         Set<Id> personIds = new Set<Id>();
         if (!kaiinNos.isEmpty() || !soudaninNos.isEmpty()) {
-            for (Contact k : cross.contacts(kaiinNos)) {
-                contactByNo.put(k.Kaii_Toroku_No__c, k.Id);
+            for (Contact k : queryMembers(kaiinNos, jigyoKaiIds(basyoByNo.values(), kaiIdForQuery))) {
+                if (!contactByNo.containsKey(k.Kaii_Toroku_No__c)) {
+                    contactByNo.put(k.Kaii_Toroku_No__c, k.Id);
+                }
                 personIds.add(k.Id);
             }
             // 懲戒処分等履歴（No.67）：業務停止・業務禁止。会員で紐付け、処理区分レコードタイプでは絞らない
@@ -602,10 +619,12 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (!personIds.isEmpty() && !dates.isEmpty()) {
             // 従事事業割当・従事事業実績（全事業。No.62・68・70・71・73・74・91・93・94）【要確認 D-45】
             for (Juji_Jigyo_Wariate__c w : cross.wariates(dates, personIds)) {
-                wariSameKeys.add(
-                    w.Wari_Juji_Jigyo__c + '|' + personDateKey(personOf(w.Wari_Kaiin__c, w.Wari_Soudanin_Master__c), w.Wari_Juji_Nengapi__c) + '|' +
-                    slotKey(w.Wari_Kaisi_Jikoku__c, w.Wari_Syuryo_Jikoku__c)
-                );
+                String wariKey = w.Wari_Juji_Jigyo__c + '|' + personDateKey(personOf(w.Wari_Kaiin__c, w.Wari_Soudanin_Master__c), w.Wari_Juji_Nengapi__c) + '|' +
+                    slotKey(w.Wari_Kaisi_Jikoku__c, w.Wari_Syuryo_Jikoku__c);
+                wariSameKeys.add(wariKey);
+                if (w.Wari_Juji_Flag__c != FLAG_ON) {
+                    wariNoJujiKeys.add(wariKey);
+                }
                 addToIndex(
                     wariJigyoByPersonDate,
                     personDateKey(personOf(w.Wari_Kaiin__c, w.Wari_Soudanin_Master__c), w.Wari_Juji_Nengapi__c),
@@ -712,7 +731,11 @@ public with sharing class Juj_JigyoCsvCheckController {
 
     /** No.25・30：一括割当の開始日時（従事事業の最終更新日時。共通部品と同じ） */
     private static String ikkatsuStart(Ctx c) {
-        return c.existing.LastModifiedDate == null ? '' : c.existing.LastModifiedDate.format(IKKATSU_START_FORMAT, TIME_ZONE);
+        return ikkatsuStart(c.existing.LastModifiedDate);
+    }
+
+    public static String ikkatsuStart(Datetime lastModifiedDate) {
+        return lastModifiedDate == null ? '' : lastModifiedDate.format(IKKATSU_START_FORMAT, TIME_ZONE);
     }
 
     /**
@@ -781,24 +804,21 @@ public with sharing class Juj_JigyoCsvCheckController {
     /** 【従事事業応募】No.45～54 */
     private void checkOuboRow(Ctx c, RowData r) {
         String torokuNo = val(r, 'torokuNo');
-        Id found = personOfNo(torokuNo);
-        Id person = null;
-        if (found == null) {
+        Id person = personOfNo(torokuNo);
+        if (person == null) {
             add(r, 45, 'SYSTEM-7001', X_TOROKU_NO);
-        } else {
-            String kubun = val(r, 'kaiinKubun');
-            if ((kubun == CSV_KAIIN && isSoudaninNo(torokuNo)) || (kubun == CSV_HIKAIIN && !isSoudaninNo(torokuNo))) {
-                add(r, 46, 'WLP029-0029');
-            } else {
-                person = found;
-            }
+        }
+        // No.46 会員区分：登録番号の形式だけで判定するため、No.45 に関係なく行う
+        String kubun = val(r, 'kaiinKubun');
+        if ((kubun == CSV_KAIIN && isSoudaninNo(torokuNo)) || (kubun == CSV_HIKAIIN && !isSoudaninNo(torokuNo))) {
+            add(r, 46, 'WLP029-0029');
         }
         // No.48 受付番号：同じ事業の登録済みの応募（他の従事者）と重複
         // 従事者が取得できない場合（No.45）は判定しない（同じ従事者の応募か判断できないため）
         String uketukeNo = val(r, 'uketukeNo');
-        if (found != null && c.existing != null && String.isNotBlank(uketukeNo) && uketukeNo.isNumeric()) {
+        if (person != null && c.existing != null && String.isNotBlank(uketukeNo) && uketukeNo.isNumeric()) {
             String k = c.existing.Id + '|' + Decimal.valueOf(uketukeNo).longValue();
-            if (ouboPersonByUketukeNo.containsKey(k) && ouboPersonByUketukeNo.get(k) != found) {
+            if (ouboPersonByUketukeNo.containsKey(k) && ouboPersonByUketukeNo.get(k) != person) {
                 add(r, 48, 'WLP029-0007', X_UKETUKE_NO);
             }
         }
@@ -956,6 +976,11 @@ public with sharing class Juj_JigyoCsvCheckController {
         if (person != null && c.existing != null && jissSameKeys.contains(c.existing.Id + '|' + k + '|' + slot)) {
             add(r, 91, 'WLP029-0008', X_JUJI_NENGAPI_JIKANTAI, X_TOROKU_NO);
         }
+        // No.97：登録時に従事フラグを更新する既存の割当を数える（登録の更新条件と同じ。判定は LWC）
+        if (person != null && c.existing != null && wariNoJujiKeys.contains(c.existing.Id + '|' + k + '|' + slot)) {
+            Integer count = wariUpdateCounts.get(c.key);
+            wariUpdateCounts.put(c.key, count == null ? 1 : count + 1);
+        }
         if (hasAnyMeisai(c) && !hasMeisai(c, r, nengapi)) {
             add(r, 92, 'SYSTEM-7002', X_MEISAI_OF_NENGAPI);
         } else if (hasMeisai(c, r, nengapi) && isOutOfSlots(meisaiSlots(c, r, nengapi), slot)) {
@@ -979,25 +1004,25 @@ public with sharing class Juj_JigyoCsvCheckController {
         Boolean hisuKanoHi = false;
         Boolean hisuKiboNisu = false;
         Boolean hisuSkill = false;
-        Boolean niniSkill = true; // true＝許可
-        List<Boolean> niniItems = new List<Boolean>{ true, true, true }; // スキル特記事項・主な著書、論文・相談科目
+        Boolean niniSkill = false; // true＝許可
+        List<Boolean> niniItems = new List<Boolean>{ false, false, false }; // スキル特記事項・主な著書、論文・相談科目
         List<Boolean> taisyo = new List<Boolean>{ true, true, true, true, true, true, true, true }; // 対象税目（SKILLS と同じ順）
     }
 
     private OuboFlags ouboFlags(Ctx c) {
         OuboFlags f = new OuboFlags();
         if (c.existing != null) {
-            // 既存：空白は 必須でない・許可 とする【要確認 D-43】
+            // 既存：空白は 省略可・禁止 とする（登録時の省略値と同じ。D-43）
             Juji_Jigyo__c j = c.existing;
             f.hisuYobi = j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c == HISU_ON;
             f.hisuKanoHi = j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c == HISU_ON;
             f.hisuKiboNisu = j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kibo_Nisu__c == HISU_ON;
             f.hisuSkill = j.Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c == HISU_ON;
-            f.niniSkill = j.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c != NINI_OFF;
+            f.niniSkill = j.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c == NINI_ON;
             f.niniItems = new List<Boolean>{
-                j.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c != NINI_OFF,
-                j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c != NINI_OFF,
-                j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c != NINI_OFF
+                j.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c == NINI_ON,
+                j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c == NINI_ON,
+                j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c == NINI_ON
             };
             for (Integer i = 0; i < TAISYO_FIELDS.size(); i++) {
                 f.taisyo[i] = j.get(TAISYO_FIELDS[i]) == true;
@@ -1228,10 +1253,47 @@ public with sharing class Juj_JigyoCsvCheckController {
     // 会ごとの番号で検索するマスタ。会の区別は共有設定（会の権限）に任せる（11/10 本人。C-16）
     // ============================================================
 
+    /**
+     * 会員を 登録番号＋会 で取得する（without sharing。登録時も同じ条件で取得する）
+     * 転会すると 元の会の Contact は退会として残り、転会先の会に同じ登録番号の Contact が作られる（登録番号は会ごとに 1 件。B-31）
+     * 論理削除された会員は除く。退会者も対象に含める（D-42）
+     * @param kaiIds 会（jigyoKaiIds）。空の場合は会で絞らない
+     */
+    public static List<Contact> queryMembers(Set<String> kaiinNos, Set<Id> kaiIds) {
+        return new CrossQuery().contacts(kaiinNos, kaiIds);
+    }
+
+    /**
+     * 事務所・法人（法人）を 法人番号＋会（所属税理士会）で取得する（without sharing。登録時も同じ条件で取得する）
+     * 事務所・法人 は公開のため共有では絞れない（12/23）。枝番は hojinKey で比較する
+     * 退会していない法人が先（同じ番号が複数ある場合は先頭を使う）
+     * @param kaiIds 会（jigyoKaiIds）。空の場合は会で絞らない
+     */
+    public static List<Account> queryHojins(Set<String> hojinNos, Set<Id> kaiIds) {
+        return new CrossQuery().hojins(hojinNos, kaiIds);
+    }
+
+    /**
+     * 会員・法人を絞る会：取込データの従事事業の会（従事場所マスタの税理士会）。従事場所に税理士会がない場合は取込ユーザの会
+     * 【要確認 B-31】1 回の取込に複数の会の事業がある場合（会のない内部ユーザ）、同じ登録番号の会員が複数の会にいると先に作成された Contact を使う
+     */
+    public static Set<Id> jigyoKaiIds(List<Juji_Basyo_Master__c> basyos, Id loginKaiId) {
+        Set<Id> kaiIds = new Set<Id>();
+        for (Juji_Basyo_Master__c b : basyos) {
+            if (b.JujM_Zeirishikai__c != null) {
+                kaiIds.add(b.JujM_Zeirishikai__c);
+            }
+        }
+        if (kaiIds.isEmpty() && loginKaiId != null) {
+            kaiIds.add(loginKaiId);
+        }
+        return kaiIds;
+    }
+
     /** 従事場所マスタ（No.22・23・26・28） */
     private static List<Juji_Basyo_Master__c> queryBasyos(Set<String> basyoNos) {
         return [
-            SELECT Id, JujM_Juji_Basyo_No__c, JujM_Sibu_Code__c, JujM_Kaisi_Jikan__c, JujM_Syuryo_Jikan__c
+            SELECT Id, JujM_Juji_Basyo_No__c, JujM_Sibu_Code__c, JujM_Kaisi_Jikan__c, JujM_Syuryo_Jikan__c, JujM_Zeirishikai__c
             FROM Juji_Basyo_Master__c
             WHERE JujM_Juji_Basyo_No__c IN :basyoNos
         ];
@@ -1282,12 +1344,19 @@ public with sharing class Juj_JigyoCsvCheckController {
             ];
         }
 
-        /** 事務所・法人（No.89）：法人番号 */
-        List<Account> hojins(Set<String> hojinNos) {
+        /** 事務所・法人（No.89、実績.事務所・法人）：法人番号＋会（所属税理士会）*/
+        List<Account> hojins(Set<String> hojinNos, Set<Id> kaiIds) {
+            if (kaiIds.isEmpty()) {
+                return [
+                    SELECT Id, Jims_Hojin_No__c, Jims_Hojin_No_Edaban__c FROM Account
+                    WHERE Jims_Hojin_No__c IN :hojinNos
+                    ORDER BY Jims_TaikaiNengetubi__c NULLS FIRST, CreatedDate
+                ];
+            }
             return [
-                SELECT Jims_Hojin_No__c, Jims_Hojin_No_Edaban__c
-                FROM Account
-                WHERE Jims_Hojin_No__c IN :hojinNos
+                SELECT Id, Jims_Hojin_No__c, Jims_Hojin_No_Edaban__c FROM Account
+                WHERE Jims_Hojin_No__c IN :hojinNos AND Jims_Shozoku_Zerisikai__c IN :kaiIds
+                ORDER BY Jims_TaikaiNengetubi__c NULLS FIRST, CreatedDate
             ];
         }
 
@@ -1326,9 +1395,21 @@ public with sharing class Juj_JigyoCsvCheckController {
             ];
         }
 
-        /** 会員（No.66・86・88）：登録番号 */
-        List<Contact> contacts(Set<String> kaiinNos) {
-            return [SELECT Id, Kaii_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :kaiinNos];
+        /** 会員（No.45・58・66・86・88）：登録番号＋会（Contact の 事務所・法人 の所属税理士会。JUJ080 の会員検索と同じ条件）*/
+        List<Contact> contacts(Set<String> kaiinNos, Set<Id> kaiIds) {
+            if (kaiIds.isEmpty()) {
+                return [
+                    SELECT Id, Kaii_Toroku_No__c FROM Contact
+                    WHERE Kaii_Toroku_No__c IN :kaiinNos AND Kaii_Ronri_Sakujyo_Flag__c = false
+                    ORDER BY CreatedDate
+                ];
+            }
+            return [
+                SELECT Id, Kaii_Toroku_No__c FROM Contact
+                WHERE Kaii_Toroku_No__c IN :kaiinNos AND Account.Jims_Shozoku_Zerisikai__c IN :kaiIds
+                    AND Kaii_Ronri_Sakujyo_Flag__c = false
+                ORDER BY CreatedDate
+            ];
         }
 
         /** 懲戒処分等履歴（No.67）：業務停止・業務禁止 */
@@ -1380,7 +1461,7 @@ public with sharing class Juj_JigyoCsvCheckController {
         /** 従事事業割当（全事業。No.62・68・70・71・73・74）：従事者＋従事年月日 */
         List<Juji_Jigyo_Wariate__c> wariates(Set<Date> dates, Set<Id> personIds) {
             return [
-                SELECT Wari_Juji_Jigyo__c, Wari_Juji_Nengapi__c, Wari_Kaiin__c, Wari_Soudanin_Master__c, Wari_Kaisi_Jikoku__c, Wari_Syuryo_Jikoku__c
+                SELECT Wari_Juji_Jigyo__c, Wari_Juji_Nengapi__c, Wari_Kaiin__c, Wari_Soudanin_Master__c, Wari_Kaisi_Jikoku__c, Wari_Syuryo_Jikoku__c, Wari_Juji_Flag__c
                 FROM Juji_Jigyo_Wariate__c
                 WHERE Wari_Juji_Nengapi__c IN :dates AND (Wari_Kaiin__c IN :personIds OR Wari_Soudanin_Master__c IN :personIds)
             ];
@@ -1396,9 +1477,12 @@ public with sharing class Juj_JigyoCsvCheckController {
         }
     }
 
-    /** 法人番号|法人番号枝番（空は空文字として比較する） */
-    private static String hojinKey(String hojinNo, String edaban) {
-        return (hojinNo == null ? '' : hojinNo) + '|' + (edaban == null ? '' : edaban);
+    /**
+     * 法人番号|法人番号枝番。枝番は 3 桁に 0 埋めして比較する（CSV は Excel で保存すると 001 → 1 になる。12/23）
+     * 空は 000（事務所・法人.法人番号枝番（検索用）の数式と同じ）
+     */
+    public static String hojinKey(String hojinNo, String edaban) {
+        return (hojinNo == null ? '' : hojinNo) + '|' + (String.isBlank(edaban) ? '000' : edaban.leftPad(3, '0'));
     }
 
     private static String jigyoDateKey(Id jigyoId, Date d) {

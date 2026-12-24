@@ -83,7 +83,8 @@ Account sibu2 = new Account(Name = 'CSVテスト支部972', Jims_Sibu_Code__c = 
 // 973：有効期間切れ（No.21 の「有効な支部がない」用。従事場所マスタ C4 のトリガは有効期間を見ないため登録できる）
 Account sibu3 = new Account(Name = 'CSVテスト支部973', Jims_Sibu_Code__c = '973', Jims_Sibu_Name__c = 'CSVテスト支部C（期間切れ）', Jims_sibu_kubun__c = '2',
     Jims_Shozoku_Zerisikai__c = kaiId, Jims_Yuko_Kikan_From__c = Date.newInstance(2020, 1, 1), Jims_Yuko_Kikan_To__c = Date.newInstance(2020, 12, 31));
-Account hojin = new Account(Name = 'CSVテスト法人', Jims_Hojin_No__c = '990001', Jims_Hojin_No_Edaban__c = '001');
+// 法人：従事事業の会に絞って検索するため 所属税理士会 が必要（No.89。12/23）
+Account hojin = new Account(Name = 'CSVテスト法人', Jims_Hojin_No__c = '990001', Jims_Hojin_No_Edaban__c = '001', Jims_Shozoku_Zerisikai__c = kaiId);
 insert new List<Account>{ sibu1, sibu2, sibu3, hojin };
 
 // ---------- 2. 従事場所マスタ ----------
@@ -132,6 +133,9 @@ for (Integer i = 1; i <= 5; i++) {
         Juji_Internet_Bosyu_Kubun__c = '1', Juji_Internet_Bosyu_Taisyo__c = '0',
         Juji_Internet_Bosyu_Kikan_From__c = Date.newInstance(2026, 10, 1), Juji_Internet_Bosyu_Kikan_To__c = Date.newInstance(2026, 12, 31),
         Juji_Sakusei_Sibu_Code__c = '000', Juji_Sibu_User_Sosa__c = '1',
+        // 応募時任意入力項目フラグ：許可（空は禁止として扱うため設定する。9980004・9980005 は下で変更）
+        Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = '1', Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = '1',
+        Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '1', Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '1',
         // スキルの対象税目フラグ（「42」）：すべて対象（9980004 は 贈与税 を対象外にする）
         Juji_Skill_Syotoku_Zei__c = true, Juji_Skill_Hojin_Zei__c = true, Juji_Skill_Sisan_Zei__c = true, Juji_Skill_Syohi_Zei__c = true,
         Juji_Skill_Kaisyaho__c = true, Juji_Skill_Zaimu_Kaikei__c = true, Juji_Skill_Joto_Sanrin__c = true, Juji_Skill_Zoyo_Zei__c = true));

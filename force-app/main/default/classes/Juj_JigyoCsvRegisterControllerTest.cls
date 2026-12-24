@@ -35,7 +35,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
         Account shibu = new Account(Name = 'テスト支部', Jims_Sibu_Code__c = SIBU_CODE, Jims_Sibu_Name__c = 'テスト支部',
             Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kai.Id);
         insert shibu;
-        insert new Account(Name = 'テスト法人', Jims_Hojin_No__c = HOJIN_NO, Jims_Hojin_No_Edaban__c = HOJIN_EDABAN);
+        insert new Account(Name = 'テスト法人', Jims_Hojin_No__c = HOJIN_NO, Jims_Hojin_No_Edaban__c = HOJIN_EDABAN, Jims_Shozoku_Zerisikai__c = kai.Id);
         Juji_Basyo_Master__c basyo = new Juji_Basyo_Master__c(
             JujM_Juji_Basyo_No__c = BASYO_NO,
             JujM_Juji_Basyo_Name__c = 'テスト場所',
@@ -222,7 +222,7 @@ private class Juj_JigyoCsvRegisterControllerTest {
                 row('wariate', 2, NEW_JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1200', 'wariFlag' => '1' }, new Map<String, String>{ 'wariFlag' => '1' }),
                 row('jisseki', 2, NEW_JIGYO_NO, new Map<String, String>{
                     'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY3, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1200', 'zeirisiKubun' => '1',
-                    'jujiJiseki' => '1', 'syakingaku' => '10000', 'syakinGensen' => '1021', 'kotuhigaku' => '500', 'hojinNo' => HOJIN_NO, 'hojinEdaban' => HOJIN_EDABAN,
+                    'jujiJiseki' => '1', 'syakingaku' => '10000', 'syakinGensen' => '1021', 'kotuhigaku' => '500', 'hojinNo' => HOJIN_NO, 'hojinEdaban' => '1', // 枝番は 001 に 0 埋めして検索する
                     // 口座指定時は 銀行コード・支店コード・種別・口座番号・口座名義 が必須（実績の入力規則。12/14）
                     'ginkoCode' => '0001', 'sitenCode' => '001', 'kozaNo' => '1234567', 'kozaMeigi' => 'ﾃｽﾄ ﾀﾛｳ'
                 }, new Map<String, String>{ 'zeirisiKubun' => '1', 'kozaSitei' => 'true', 'furikomiSyubetu' => '1' }),
@@ -336,6 +336,38 @@ private class Juj_JigyoCsvRegisterControllerTest {
         Juji_Jigyo_Wariate__c w = [SELECT Id, Wari_Juji_Flag__c FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jigyo__c = :jigyoId];
         Assert.areEqual('1', w.Wari_Juji_Flag__c, '既存の割当の従事フラグを更新');
         Assert.areEqual(w.Id, [SELECT Jiss_Juji_Jigyo_Wariate__c FROM Juji_Jigyo_Jisseki__c WHERE Jiss_Juji_Jigyo__c = :jigyoId].Jiss_Juji_Jigyo_Wariate__c, '既存の割当');
+    }
+
+    // 一括割当の実行中（No.30）：登録の開始時に実行中、整合性チェック・登録の開始後に開始（ロックして取得し直す）
+    @IsTest
+    static void register_ikkatsuRunning() {
+        Juj_JigyoCsvCheckController.JigyoData data = jigyoData(
+            JIGYO_NO,
+            new List<Juj_JigyoCsvCheckController.RowData>{
+                row('meisai', 2, JIGYO_NO, new Map<String, String>{ 'jisiNengapi' => DAY3, 'bosyuNinzu' => '1' }, null)
+            }
+        );
+        Juji_Jigyo__c running = jigyo(JIGYO_NO);
+        Integer meisaiCount = [SELECT COUNT() FROM Juji_Jigyo_Meisai__c WHERE Juji_Meisai_Juji_Jigyo__c = :running.Id];
+
+        // 登録の開始後（既存データの取得後）に 一括割当 が開始された場合
+        Juj_JigyoCsvRegisterController service = new Juj_JigyoCsvRegisterController(USER_JIMUKYOKU, '000');
+        service.load(new List<Juj_JigyoCsvCheckController.JigyoData>{ data });
+        update new Juji_Jigyo__c(Id = running.Id, Juji_Batch_Processing_Status__c = true);
+        Juj_JigyoCsvRegisterController.RegisterResult started = new Juj_JigyoCsvRegisterController.RegisterResult('key');
+        service.registerOne(data, started);
+
+        // 登録の開始時に実行中の場合
+        Juj_JigyoCsvRegisterController.RegisterResult already = register(new List<Juj_JigyoCsvCheckController.JigyoData>{ data }, USER_JIMUKYOKU)[0];
+
+        for (Juj_JigyoCsvRegisterController.RegisterResult r : new List<Juj_JigyoCsvRegisterController.RegisterResult>{ started, already }) {
+            Assert.isFalse(r.registered, '登録しない');
+            Assert.areEqual(1, r.errors.size(), errorKeys(r));
+            Assert.areEqual(30, r.errors[0].checkNo);
+            Assert.areEqual('WLP029-0024', r.errors[0].messageId);
+            Assert.isTrue(String.isNotBlank(r.errors[0].x), '一括割当の開始日時');
+        }
+        Assert.areEqual(meisaiCount, [SELECT COUNT() FROM Juji_Jigyo_Meisai__c WHERE Juji_Meisai_Juji_Jigyo__c = :running.Id], '明細は登録されない');
     }
 
     // 支部ユーザ：支部ユーザ操作は 不可（CSV の値を使わない。D-32）

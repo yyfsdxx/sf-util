@@ -3,7 +3,7 @@
  * ・LWC がチェック（ファイル内チェック・整合性チェック（Juj_JigyoCsvCheckController））でエラーがないことを確認した後、事業ごとに呼び出す。
  *   1 回の呼出しで登録する事業数は LWC の定数（REGISTER_JIGYO_PER_CALL）。ガバナ制限は呼出し単位で共有する。
  * ・事業ごとに Savepoint を設定する（1 事業＝1 トランザクション相当）。事業の中でエラーがあれば、その事業で登録・更新したデータをすべて取り消し、次の事業を続ける（F-2・F-3）。
- * ・登録の直前の再チェックは行わない（11/16 本人。チェックから登録までの間に他のユーザが同じ事業を更新する可能性は低く、時間がかかるため。F-10）。
+ * ・登録の直前の再チェックは 一括割当の実行中（lockJigyo）のみ行う（12/23）。他は行わない（11/16 本人。チェックから登録までの間に他のユーザが同じ事業を更新する可能性は低く、時間がかかるため。F-10）。
  * ・コード項目は LWC が作った登録する値（RowData.api。選択リストはコード、口座指定は true／false、登録しない値は除く）を設定する。変換表は LWC の 1 か所のみ（D-54）。
  * ・受け渡しの形（JigyoData・RowData・CheckError）は Juj_JigyoCsvCheckController と共通。
  * ・共有：クラスは with sharing。登録・更新（JigyoRegistration）と取込ユーザに見えないレコードの検索（CrossQuery）は without sharing の内部クラスで行う。
@@ -47,6 +47,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
     private Map<String, Juji_Jigyo_Oubo__c> ouboByJigyoPerson = new Map<String, Juji_Jigyo_Oubo__c>(); // 従事事業|従事者 → 既存の従事事業応募
     private Map<String, Juji_Jigyo_Wariate__c> wariByKey = new Map<String, Juji_Jigyo_Wariate__c>(); // 従事事業|従事者|従事年月日|時間帯 → 既存の従事事業割当
 
+    @TestVisible
     private Juj_JigyoCsvRegisterController(String userType, String userSibuCode) {
         this.userType = userType;
         this.userSibuCode = userSibuCode;
@@ -104,6 +105,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
     // マスタ・既存データの取得
     // ============================================================
 
+    @TestVisible
     private void load(List<Juj_JigyoCsvCheckController.JigyoData> jigyoList) {
         Set<String> basyoNos = new Set<String>();
         Set<String> sibuCodes = new Set<String>();
@@ -144,8 +146,9 @@ public with sharing class Juj_JigyoCsvRegisterController {
             }
         }
         if (!hojinNos.isEmpty()) {
-            for (Account a : cross.hojins(hojinNos)) {
-                String k = hojinKey(a.Jims_Hojin_No__c, a.Jims_Hojin_No_Edaban__c);
+            // 整合性チェックと同じ条件（従事事業の会の法人。枝番は 3 桁に 0 埋め）
+            for (Account a : Juj_JigyoCsvCheckController.queryHojins(hojinNos, Juj_JigyoCsvCheckController.jigyoKaiIds(basyoByNo.values(), kaiIdForQuery))) {
+                String k = Juj_JigyoCsvCheckController.hojinKey(a.Jims_Hojin_No__c, a.Jims_Hojin_No_Edaban__c);
                 if (!hojinIdByKey.containsKey(k)) {
                     hojinIdByKey.put(k, a.Id);
                 }
@@ -159,8 +162,11 @@ public with sharing class Juj_JigyoCsvRegisterController {
 
         Set<Id> personIds = new Set<Id>();
         if (!kaiinNos.isEmpty()) {
-            for (Contact k : cross.contacts(kaiinNos)) {
-                contactByNo.put(k.Kaii_Toroku_No__c, k.Id);
+            // 整合性チェックと同じ条件（従事事業の会の Contact。B-31）
+            for (Contact k : Juj_JigyoCsvCheckController.queryMembers(kaiinNos, Juj_JigyoCsvCheckController.jigyoKaiIds(basyoByNo.values(), kaiIdForQuery))) {
+                if (!contactByNo.containsKey(k.Kaii_Toroku_No__c)) {
+                    contactByNo.put(k.Kaii_Toroku_No__c, k.Id);
+                }
                 personIds.add(k.Id);
             }
         }
@@ -199,6 +205,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
     // ============================================================
 
     /** 1 事業を登録する。エラーの場合は Savepoint まで戻す */
+    @TestVisible
     private void registerOne(Juj_JigyoCsvCheckController.JigyoData jigyo, RegisterResult result) {
         Savepoint sp = Database.setSavepoint();
         try {
@@ -252,6 +259,33 @@ public with sharing class Juj_JigyoCsvRegisterController {
             return insertJigyo() && insertMeisai() && insertOubo() && insertOuboMeisai() && insertWariate() && insertJisseki();
         }
 
+        /**
+         * 既存の従事事業をロックし、一括割当の実行中でないことを確認する（整合性チェック No.30 の後に開始された場合。12/23）
+         * ロックはトランザクションの終了まで続くため、登録中に一括割当は開始できない（開始時に従事事業のバッチ処理ステータスを更新するため）
+         * @return 登録してよい場合 true
+         */
+        private Boolean lockJigyo(Juji_Jigyo__c existing) {
+            Juji_Jigyo__c current = existing;
+            if (existing.Juji_Batch_Processing_Status__c != true) { // 実行中と分かっている場合はロックを待たない
+                List<Juji_Jigyo__c> locked = [
+                    SELECT Id, Juji_Batch_Processing_Status__c, LastModifiedDate
+                    FROM Juji_Jigyo__c
+                    WHERE Id = :existing.Id
+                    FOR UPDATE
+                ];
+                if (locked.isEmpty()) {
+                    result.errors.add(jigyoError(jigyo, 29, 'SYSTEM-7002', X_JIGYO));
+                    return false;
+                }
+                current = locked[0];
+            }
+            if (current.Juji_Batch_Processing_Status__c == true) {
+                result.errors.add(jigyoError(jigyo, 30, 'WLP029-0024', Juj_JigyoCsvCheckController.ikkatsuStart(current.LastModifiedDate)));
+                return false;
+            }
+            return true;
+        }
+
         // ---------- ④-1 従事事業 ----------
         Boolean insertJigyo() {
             Juji_Jigyo__c existing = basyo == null ? null : s.jigyoByKey.get(existingJigyoKey(jigyo.jigyoNo, basyo.Id, jigyo.nendo));
@@ -260,6 +294,9 @@ public with sharing class Juj_JigyoCsvRegisterController {
                 if (jigyoId == null) {
                     // 整合性チェック No.29 で判定済み（チェックの後に削除された場合のみ）
                     result.errors.add(jigyoError(jigyo, 29, 'SYSTEM-7002', X_JIGYO));
+                    return false;
+                }
+                if (!lockJigyo(existing)) {
                     return false;
                 }
                 // 既存の事業に追加する場合：既存の応募・割当を親・参照に使う
@@ -478,7 +515,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
                 String torokuNo = val(r, 'torokuNo');
                 Boolean soudanin = Juj_JigyoCsvCheckController.isSoudaninNo(torokuNo);
                 Id person = s.personOfNo(torokuNo);
-                String hojinKey = String.isBlank(val(r, 'hojinNo')) ? null : hojinKey(val(r, 'hojinNo'), val(r, 'hojinEdaban'));
+                String hojinKey = String.isBlank(val(r, 'hojinNo')) ? null : Juj_JigyoCsvCheckController.hojinKey(val(r, 'hojinNo'), val(r, 'hojinEdaban'));
                 Decimal syakingaku = dec(r, 'syakingaku');
                 Decimal syakinGensen = decOr(r, 'syakinGensen', 0);
                 Decimal kotuhigaku = dec(r, 'kotuhigaku');
@@ -707,10 +744,6 @@ public with sharing class Juj_JigyoCsvRegisterController {
         return jigyoNo + '|' + basyoId + '|' + nendo;
     }
 
-    private static String hojinKey(String hojinNo, String edaban) {
-        return (hojinNo == null ? '' : hojinNo) + '|' + (edaban == null ? '' : edaban);
-    }
-
     private static Id personOf(Id kaiin, Id soudanin) {
         return kaiin != null ? kaiin : soudanin;
     }
@@ -780,7 +813,7 @@ public with sharing class Juj_JigyoCsvRegisterController {
 
     private static List<Juji_Basyo_Master__c> queryBasyos(Set<String> basyoNos) {
         return [
-            SELECT Id, JujM_Juji_Basyo_No__c, JujM_Sibu_Code__c, JujM_Kaisi_Jikan__c, JujM_Syuryo_Jikan__c
+            SELECT Id, JujM_Juji_Basyo_No__c, JujM_Sibu_Code__c, JujM_Kaisi_Jikan__c, JujM_Syuryo_Jikan__c, JujM_Zeirishikai__c
             FROM Juji_Basyo_Master__c
             WHERE JujM_Juji_Basyo_No__c IN :basyoNos
         ];
@@ -799,27 +832,13 @@ public with sharing class Juj_JigyoCsvRegisterController {
      * 共有設定（G-18）が決まるまで：支部ユーザは 本会作成の事業・他支部の会員・法人 等が見えない場合がある
      */
     private without sharing class CrossQuery {
-        /** 事務所・法人（実績.事務所・法人）：法人番号 */
-        List<Account> hojins(Set<String> hojinNos) {
-            return [
-                SELECT Id, Jims_Hojin_No__c, Jims_Hojin_No_Edaban__c
-                FROM Account
-                WHERE Jims_Hojin_No__c IN :hojinNos
-            ];
-        }
-
         /** 既存の従事事業：従事事業No＋従事場所マスタ＋実施年度 */
         List<Juji_Jigyo__c> jigyos(Set<String> jigyoNos, Set<String> nendos, Set<Id> basyoIds) {
             return [
-                SELECT Id, Juji_Juji_Jigyo_No__c, Juji_Juji_Basyo_Master__c, Juji_Jisi_Nendo__c
+                SELECT Id, Juji_Juji_Jigyo_No__c, Juji_Juji_Basyo_Master__c, Juji_Jisi_Nendo__c, Juji_Batch_Processing_Status__c, LastModifiedDate
                 FROM Juji_Jigyo__c
                 WHERE Juji_Juji_Jigyo_No__c IN :jigyoNos AND Juji_Jisi_Nendo__c IN :nendos AND Juji_Juji_Basyo_Master__c IN :basyoIds
             ];
-        }
-
-        /** 会員：登録番号 */
-        List<Contact> contacts(Set<String> kaiinNos) {
-            return [SELECT Id, Kaii_Toroku_No__c FROM Contact WHERE Kaii_Toroku_No__c IN :kaiinNos];
         }
 
         /** 既存の従事事業応募（応募明細の親） */

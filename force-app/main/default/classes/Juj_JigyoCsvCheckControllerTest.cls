@@ -354,6 +354,37 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.areEqual(4, Juj_JigyoCsvCheckController.querySibus(codes, null).size(), '会が分からない場合は絞らない');
     }
 
+    // 会員の会（B-31）：転会すると会ごとに同じ登録番号の Contact がある。従事事業の会（従事場所マスタの税理士会）の Contact を使う
+    @IsTest
+    static void queryMembers_kai() {
+        Account kaiA = new Account(Name = 'A税理士会', Jims_sibu_kubun__c = '0');
+        Account kaiB = new Account(Name = 'B税理士会', Jims_sibu_kubun__c = '0');
+        insert new List<Account>{ kaiA, kaiB };
+        Account sibuA = new Account(Name = 'A支部', Jims_Sibu_Code__c = '301', Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kaiA.Id);
+        Account sibuB = new Account(Name = 'B支部', Jims_Sibu_Code__c = '301', Jims_sibu_kubun__c = '2', Jims_Shozoku_Zerisikai__c = kaiB.Id);
+        insert new List<Account>{ sibuA, sibuB };
+        Contact oldA = new Contact(Kaii_Toroku_No__c = '7770001', LastName = '転会 太郎', AccountId = sibuA.Id); // 転会元（退会）
+        Contact newB = new Contact(Kaii_Toroku_No__c = '7770001', LastName = '転会 太郎', AccountId = sibuB.Id); // 転会先
+        Contact deletedB = new Contact(Kaii_Toroku_No__c = '7770001', LastName = '転会 太郎', AccountId = sibuB.Id, Kaii_Ronri_Sakujyo_Flag__c = true); // 論理削除
+        Database.DMLOptions allowDup = new Database.DMLOptions();
+        allowDup.DuplicateRuleHeader.allowSave = true; // 重複ルール（同じ登録番号）でも登録する
+        allowDup.OptAllOrNone = true;
+        Database.insert(new List<Contact>{ deletedB, oldA, newB }, allowDup);
+        Set<String> nos = new Set<String>{ '7770001' };
+
+        List<Juji_Basyo_Master__c> basyosB = new List<Juji_Basyo_Master__c>{ new Juji_Basyo_Master__c(JujM_Zeirishikai__c = kaiB.Id) };
+        Set<Id> kaiIds = Juj_JigyoCsvCheckController.jigyoKaiIds(basyosB, kaiA.Id);
+        Assert.areEqual(new Set<Id>{ kaiB.Id }, kaiIds, '従事場所の税理士会を優先する');
+        List<Contact> found = Juj_JigyoCsvCheckController.queryMembers(nos, kaiIds);
+        Assert.areEqual(1, found.size(), '論理削除された会員は除く');
+        Assert.areEqual(newB.Id, found[0].Id, 'B の会の事業：転会先（B）の Contact');
+
+        Set<Id> kaiIdsA = Juj_JigyoCsvCheckController.jigyoKaiIds(new List<Juji_Basyo_Master__c>{ new Juji_Basyo_Master__c() }, kaiA.Id);
+        Assert.areEqual(new Set<Id>{ kaiA.Id }, kaiIdsA, '従事場所に税理士会がない場合は取込ユーザの会');
+        Assert.areEqual(oldA.Id, Juj_JigyoCsvCheckController.queryMembers(nos, kaiIdsA)[0].Id, 'A の会の事業：転会元（A）の Contact');
+        Assert.areEqual(2, Juj_JigyoCsvCheckController.queryMembers(nos, new Set<Id>()).size(), '会が分からない場合は会で絞らない');
+    }
+
     private static Set<String> toKeys(List<Juj_JigyoCsvCheckController.CheckError> errors) {
         Set<String> result = new Set<String>();
         for (Juj_JigyoCsvCheckController.CheckError e : errors) {
@@ -505,6 +536,32 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('oubo:2:96'), '対象外の贈与税に値あり');
     }
 
+    // 既存の従事事業の 応募時任意入力項目フラグ が空：禁止 とする（No.53・54。登録時の省略値と同じ）
+    @IsTest
+    static void check_niniFlagBlank() {
+        Juji_Jigyo__c existing = [SELECT Id FROM Juji_Jigyo__c WHERE Juji_Juji_Jigyo_No__c = :JIGYO_NO LIMIT 1];
+        existing.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = null;
+        existing.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = null;
+        existing.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = '1';
+        existing.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = '1';
+        existing.Juji_Skill_Syotoku_Zei__c = true;
+        update existing;
+        Map<String, String> input = new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'kaiinKubun' => '1' };
+        Map<String, String> allowed = input.clone();
+        allowed.putAll(new Map<String, String>{ 'tyosyoRonbun' => '著書', 'sodanKamoku' => '相談' });
+        Map<String, String> blankFlag = input.clone();
+        blankFlag.putAll(new Map<String, String>{ 'skillSyotoku' => '3', 'skillToki' => '特記' });
+        Set<String> result = check(
+            JIGYO_NO,
+            new List<Juj_JigyoCsvCheckController.RowData>{ row('oubo', 2, JIGYO_NO, blankFlag), row('oubo', 3, JIGYO_NO, allowed) },
+            USER_JIMUKYOKU
+        );
+        Assert.isTrue(result.contains('oubo:2:53'), 'スキル：空は禁止');
+        Assert.isTrue(result.contains('oubo:2:54'), 'スキル特記事項：空は禁止');
+        Assert.isFalse(result.contains('oubo:3:53'), 'スキルの入力なし');
+        Assert.isFalse(result.contains('oubo:3:54'), '主な著書、論文・相談科目：許可');
+    }
+
     // 応募・明細の存在（No.59・60・69・92）、他の事業の割当（No.70・94）、従事フラグ（No.73）
     @IsTest
     static void check_relations() {
@@ -570,7 +627,14 @@ private class Juj_JigyoCsvCheckControllerTest {
     // 法人（No.89）、銀行・支店（No.90）
     @IsTest
     static void check_hojinAndBank() {
-        insert new Account(Name = 'テスト法人', Jims_Hojin_No__c = '000123', Jims_Hojin_No_Edaban__c = '001');
+        Id kaiId = [SELECT Id FROM Account WHERE Name = '近畿税理士会' AND Jims_sibu_kubun__c = '0' LIMIT 1].Id; // 従事事業の会（従事場所マスタの税理士会）
+        Account otherKai = new Account(Name = 'B税理士会', Jims_sibu_kubun__c = '0');
+        insert otherKai;
+        insert new List<Account>{
+            new Account(Name = 'テスト法人', Jims_Hojin_No__c = '000123', Jims_Hojin_No_Edaban__c = '001', Jims_Shozoku_Zerisikai__c = kaiId),
+            new Account(Name = 'テスト法人（枝番 1 桁）', Jims_Hojin_No__c = '000123', Jims_Hojin_No_Edaban__c = '3', Jims_Shozoku_Zerisikai__c = kaiId),
+            new Account(Name = 'テスト法人（他会）', Jims_Hojin_No__c = '000456', Jims_Hojin_No_Edaban__c = '001', Jims_Shozoku_Zerisikai__c = otherKai.Id)
+        };
         Ginko_Master__c ginko = new Ginko_Master__c(GinM_Ginko_Code__c = '0001', GinM_Ginko_Name__c = 'テスト銀行');
         insert ginko;
         insert new Ginko_Siten_Master__c(GiSM_Ginko_Code__c = '0001', GiSM_Siten_Code__c = '001', GiSM_Ginko_Master__c = ginko.Id);
@@ -585,7 +649,10 @@ private class Juj_JigyoCsvCheckControllerTest {
                 }),
                 row('jisseki', 4, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'ginkoCode' => '9999', 'sitenCode' => '001' }),
                 row('jisseki', 5, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'sitenCode' => '001' }),
-                row('jisseki', 6, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'ginkoCode' => '0001' })
+                row('jisseki', 6, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'ginkoCode' => '0001' }),
+                row('jisseki', 7, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'hojinNo' => '000123', 'hojinEdaban' => '1' }),
+                row('jisseki', 8, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'hojinNo' => '000123', 'hojinEdaban' => '003' }),
+                row('jisseki', 9, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'hojinNo' => '000456', 'hojinEdaban' => '001' })
             },
             USER_JIMUKYOKU
         );
@@ -597,6 +664,35 @@ private class Juj_JigyoCsvCheckControllerTest {
         Assert.isTrue(result.contains('jisseki:4:90'), '銀行なし');
         Assert.isTrue(result.contains('jisseki:5:90'), '銀行コードが空で支店コードのみ');
         Assert.isFalse(result.contains('jisseki:6:90'), '銀行コードのみ（支店コードが空）はチェックしない');
+        Assert.isFalse(result.contains('jisseki:7:89'), 'CSV の枝番 1 → 001 として比較する');
+        Assert.isFalse(result.contains('jisseki:8:89'), '事務所・法人の枝番 3 → 003 として比較する');
+        Assert.isTrue(result.contains('jisseki:9:89'), '他の会の法人は対象外');
+    }
+
+    // 実績の登録時に従事フラグを更新する既存の割当の件数（No.97。判定は LWC）
+    @IsTest
+    static void wariUpdateCounts() {
+        List<Juj_JigyoCsvCheckController.JigyoData> jigyoList = new List<Juj_JigyoCsvCheckController.JigyoData>{
+            jigyoData(JIGYO_NO, new List<Juj_JigyoCsvCheckController.RowData>{
+                row('jisseki', 2, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1 }), // 既存の割当（従事フラグ なし）
+                row('jisseki', 3, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY1, 'kaisiJikoku' => '0900', 'syuryoJikoku' => '1200' }), // 時間帯が違う
+                row('jisseki', 4, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'jujiNengapi' => DAY2 }) // 既存の割当は他の事業
+            })
+        };
+        String key = Juj_JigyoCsvCheckController.jigyoKey(JIGYO_NO, BASYO_NO, NENDO);
+
+        Id jigyoId = jigyo(JIGYO_NO).Id;
+
+        Test.startTest();
+        Juj_JigyoCsvCheckController flagOff = Juj_JigyoCsvCheckController.run(jigyoList, USER_JIMUKYOKU, '000', null);
+        Juji_Jigyo_Wariate__c w = [SELECT Id FROM Juji_Jigyo_Wariate__c WHERE Wari_Juji_Jigyo__c = :jigyoId LIMIT 1];
+        w.Wari_Juji_Flag__c = '1';
+        update w;
+        Juj_JigyoCsvCheckController flagOn = Juj_JigyoCsvCheckController.run(jigyoList, USER_JIMUKYOKU, '000', null);
+        Test.stopTest();
+
+        Assert.areEqual(new Map<String, Integer>{ key => 1 }, flagOff.wariUpdateCounts, '従事フラグ≠1 の既存の割当のみ数える');
+        Assert.isTrue(flagOn.wariUpdateCounts.isEmpty(), '従事フラグ＝1 の割当は更新しないため数えない');
     }
 
     // 一括割当実行中（No.25・30）：従事事業.バッチ処理ステータス＝true、開始日時は従事事業の最終更新日時
@@ -819,6 +915,23 @@ private class Juj_JigyoCsvCheckControllerTest {
         );
         Assert.isTrue(result.contains('meisai:2:40'), '時間帯を決められない');
         Assert.isFalse(result.contains('meisai:3:40'), '開始時間・終了時間 から時間帯を決める');
+    }
+
+    // 会員区分の組み合わせ（No.46）は、登録番号の存在（No.45）・既存の応募との重複（No.47）と独立して判定する
+    @IsTest
+    static void check_kaiinKubunIndependent() {
+        Set<String> result = check(
+            JIGYO_NO,
+            new List<Juj_JigyoCsvCheckController.RowData>{
+                row('oubo', 2, JIGYO_NO, new Map<String, String>{ 'torokuNo' => '9999998', 'uketukeNo' => '98', 'kaiinKubun' => '1', 'yobiMon' => '1' }),
+                row('oubo', 3, JIGYO_NO, new Map<String, String>{ 'torokuNo' => MEMBER_NO, 'uketukeNo' => '99', 'kaiinKubun' => '2', 'yobiMon' => '1' })
+            },
+            USER_JIMUKYOKU
+        );
+        Assert.isTrue(result.contains('oubo:2:45'), '相談員マスタにない番号');
+        Assert.isTrue(result.contains('oubo:2:46'), '会員なのに相談員の番号（No.45 と両方）');
+        Assert.isTrue(result.contains('oubo:3:46'), '非会員なのに会員の登録番号');
+        Assert.isTrue(result.contains('oubo:3:47'), '既存の応募と重複（No.46 と両方）');
     }
 
     // 従事者が取得できない場合（No.45）は、受付番号の重複（No.48）を判定しない
