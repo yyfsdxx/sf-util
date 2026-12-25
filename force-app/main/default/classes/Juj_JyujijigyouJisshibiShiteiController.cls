@@ -195,7 +195,8 @@ public with sharing class Juj_JyujijigyouJisshibiShiteiController {
     private without sharing class MemberQuery {
         Contact find(String jujishaNo, String kaiId) {
             Map<String, Object> binds = new Map<String, Object>{ 'jujishaNo' => jujishaNo };
-            String soql = 'SELECT Id, Name FROM Contact WHERE Kaii_Toroku_No__c = :jujishaNo';
+            String soql = 'SELECT Id, Name FROM Contact WHERE Kaii_Toroku_No__c = :jujishaNo'
+                + ' AND Kaii_Ronri_Sakujyo_Flag__c = false'; // 論理削除された会員は除く（CSV 登録と同じ。2026/12/25）
             AccessLevel mode = AccessLevel.USER_MODE;
             if (kaiId != null) {
                 soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';

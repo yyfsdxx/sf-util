@@ -21,11 +21,14 @@ import getName from '@salesforce/apex/Juj_OubojouhoukensakuModelController.getNa
 const MSG = {
     RANGE: (label) => `${label}(From)は${label}(To)以下の値を入力してください。`,
     NENDO_FORMAT: '実施年度は4桁の半角数字（西暦）で入力してください。',
+    NUMBER_FORMAT: (label) => `${label}は半角数字で入力してください。`, // 【要確認】文言は暫定（2026/12/25）
     UNEXPECTED: '予期しないエラーが発生しました。'
 };
 
 // 実施年度：半角数字4桁（西暦）
 const NENDO_PATTERN = /^[0-9]{4}$/;
+// 受付番号（From・To）：半角数字
+const NUMBER_PATTERN = /^[0-9]+$/;
 
 // 項目ラベルの取得元オブジェクト
 const OBO_OBJECT = 'Juji_Jigyo_Oubo__c'; // 従事事業応募
@@ -94,6 +97,16 @@ const SUB_SODANIN = 'JUJ150'; // 相談員情報検索
 // 検索子画面の戻り値は数値の場合もあるため文字列にする
 const toText = (value) => (value == null ? '' : String(value));
 
+// 入力欄の値の前後の空白を除いて返す（空白のみの入力は未入力として扱う。2026/12/25）
+// ※ 除いた結果が画面の保持値と同じ場合は再描画されないため、入力欄にも設定する
+const trimInput = (el) => {
+    const value = toText(el.value).trim();
+    if (el.value !== value) {
+        el.value = value;
+    }
+    return value;
+};
+
 const emptyKey = () => ({ jujiJigyoNo: '', jujiBasyoNo: '', jisiNendo: '' });
 
 const emptyCondition = () => ({
@@ -130,6 +143,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     prevKey = emptyKey();
     currentJigyo = {}; // { jigyoName, shibuCode, shibuName }。{}＝未取得
     currentBasyoName = '';
+    isJigyoLoadFailed = false; // 直前の従事事業の取得がエラー（値が変わっていなくても次のフォーカスアウトで取得し直す）
 
     // 検索条件・結果
     condition = emptyCondition();
@@ -195,16 +209,20 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         this.prevKey = { ...this.key };
         this.currentJigyo = { ...(this.jigyo || {}) };
         this.currentBasyoName = this.basyoName || '';
+        this.isJigyoLoadFailed = false;
         // 従事事業メニューから遷移し、実施年度が空白の場合は汎用マスタの対象年度を設定して事業を取得する
         if (!this.keyReadonly && !this.key.jisiNendo) {
-            this.setDefaultNendo();
+            // 検索・クリア等のボタンの処理で完了を待てるよう、処理中の Promise を保持する
+            this.trackInput(this.setDefaultNendo());
         }
     }
 
     async setDefaultNendo() {
         try {
             const nendo = await getHanyouMasterTaisyoNendo();
-            if (nendo) {
+            // 取得中に実施年度が入力された場合（フォーカスアウト前を含む）は、入力値を優先する
+            const isEntered = !!this.key.jisiNendo || !!toText(this.nendoInput?.value).trim();
+            if (nendo && !isEntered) {
                 this.key = { ...this.key, jisiNendo: nendo };
                 await this.onKeyChanged();
             }
@@ -216,7 +234,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     // ========== 従事事業キーのフォーカスアウト ==========
     handleKeyBlur(event) {
         const field = event.target.dataset.field;
-        this.key = { ...this.key, [field]: event.target.value };
+        this.key = { ...this.key, [field]: trimInput(event.target) };
         // 実施年度の形式エラーは次の検索ボタン押下まで表示しない
         if (field === 'jisiNendo') {
             this.clearNendoError();
@@ -248,35 +266,49 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     }
 
     async applyKeyChange() {
+        // 値が変わっていない場合は何もしない（直前の取得がエラーの場合は取得し直す。2026/12/25）
+        const isChanged = !this.isSameKey(this.key, this.prevKey);
+        if (!isChanged && !this.isJigyoLoadFailed) {
+            return;
+        }
         await this.loadJigyo();
         // キーが変わった場合は検索結果を消去する
-        if (!this.isSameKey(this.key, this.prevKey)) {
+        if (isChanged) {
             this.searchData = [];
         }
-        this.prevKey = { ...this.key };
     }
 
     // 従事場所名・従事事業の取得（JUJ080 と同じ。最終受付番号・入力制御は扱わない）
+    // 取得を始めた時点のキーを prevKey（変更前の値）とする
     async loadJigyo() {
-        const { jujiJigyoNo, jujiBasyoNo, jisiNendo } = this.key;
+        const key = { ...this.key };
+        const prevKey = this.prevKey;
+        this.prevKey = key;
+        this.isJigyoLoadFailed = false;
         // 表示のちらつき防止のため、変わっていない場合は取得結果が返るまで現在の表示を保持する
-        const isBasyoChanged = jujiBasyoNo !== this.prevKey.jujiBasyoNo;
-        if (isBasyoChanged) {
+        if (key.jujiBasyoNo !== prevKey.jujiBasyoNo) {
             this.currentBasyoName = '';
         }
-        if (!this.isSameKey(this.key, this.prevKey)) {
+        if (!this.isSameKey(key, prevKey)) {
             this.currentJigyo = {};
         }
-        if (!jujiBasyoNo && !(jujiJigyoNo && jisiNendo)) {
+        // 従事場所No. がない場合は取得するものがない
+        if (!key.jujiBasyoNo) {
             return;
         }
         try {
-            const result = await getJigyo({ ...this.key });
-            if (isBasyoChanged) {
-                this.currentBasyoName = result.basyoName || '';
+            const result = await getJigyo({ ...key });
+            // 取得中にキーが変わった場合は、古い取得結果を表示しない
+            if (!this.isSameKey(key, this.key)) {
+                return;
             }
+            this.currentBasyoName = result.basyoName || '';
             this.currentJigyo = result.jigyo || {};
         } catch (error) {
+            if (!this.isSameKey(key, this.key)) {
+                return;
+            }
+            this.isJigyoLoadFailed = true;
             this.showError(error);
         }
     }
@@ -285,18 +317,31 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     handleConditionChange(event) {
         const field = event.target.dataset.field;
         this.condition = { ...this.condition, [field]: event.detail.value };
+        // 受付番号の形式エラーは入力し直したら消去する（次の検索ボタン押下時に再度チェックする）
+        if (event.target.dataset.format === 'number') {
+            this.setInputError(event.target, '');
+        }
     }
 
     // ========== 登録番号／支部コード／相談員番号のフォーカスアウト ==========
     // 横に名称を表示する（未入力・取得できない場合は空白）
-    async handleNoBlur(event) {
+    // ボタンの処理で完了を待てるよう、処理中の Promise を保持する（クリアの後に名称が表示されるのを防ぐ。2026/12/25）
+    handleNoBlur(event) {
         const field = event.target.dataset.field;
-        const code = event.target.value;
+        const code = trimInput(event.target);
+        this.condition = { ...this.condition, [field]: code };
+        this.trackInput(this.loadName(field, code));
+    }
+
+    async loadName(field, code) {
         const nameType = NAME_TYPES[field.replace(/(From|To)$/, '')];
         try {
             // 支部名は従事事業の税理士会の支部から取得するため、従事事業キーも渡す
             const name = code ? await getName({ nameType, code, ...this.key }) : null;
-            this.names = { ...this.names, [field]: name || '' };
+            // 取得中に番号が変わった場合は、古い取得結果を表示しない
+            if (this.condition[field] === code) {
+                this.names = { ...this.names, [field]: name || '' };
+            }
         } catch (error) {
             this.showError(error);
         }
@@ -306,10 +351,13 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     async handleSearchAction() {
         await this.waitForInputs();
         this.headerMessages = [];
+        // 前後の空白を除く（空白のみの入力は未入力として扱う）
+        this.condition = Object.fromEntries(Object.entries(this.condition).map(([key, value]) => [key, toText(value).trim()]));
         // すべてチェックしてからまとめて表示する
+        const isNumberValid = this.validateNumberFormat();
         const isRangeValid = this.validateRanges();
         const isNendoValid = this.validateNendoFormat();
-        if (!isRangeValid || !isNendoValid) {
+        if (!isNumberValid || !isRangeValid || !isNendoValid) {
             return;
         }
         this.isLoading = true;
@@ -350,6 +398,27 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         }).map(([key]) => MSG.RANGE(labels[key]));
         this.headerMessages = errors;
         return errors.length === 0;
+    }
+
+    // 受付番号（From・To）：半角数字以外はエラー（項目の下）。未入力はエラーとしない
+    validateNumberFormat() {
+        const message = MSG.NUMBER_FORMAT(this.labels.uketukeNo);
+        return this.numberInputs.reduce((ok, el) => {
+            const value = this.condition[el.dataset.field];
+            const isValid = !value || NUMBER_PATTERN.test(value);
+            this.setInputError(el, isValid ? '' : message);
+            return isValid && ok;
+        }, true);
+    }
+
+    get numberInputs() {
+        return [...this.template.querySelectorAll('lightning-input[data-format="number"]')];
+    }
+
+    // 項目の下のエラーを設定する（空文字の場合は消去する）
+    setInputError(el, message) {
+        el.setCustomValidity(message);
+        el.reportValidity();
     }
 
     // 実施年度：入力可の場合のみ、半角数字4桁以外はエラー（項目の下）。未入力はエラーとしない（0件）
@@ -423,9 +492,11 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     // ========== 共通の検索子画面（JUJ110・120・130・140・150） ==========
     // 【要確認】共通担当の子画面の組込み方
     // フォーカスアウトと同じ扱いのため、メッセージは消去しない
-    handleSubSearchClick(event) {
-        this.subScreenId = event.target.dataset.screen;
-        this.subScreenField = event.target.dataset.field || null;
+    async handleSubSearchClick(event) {
+        const { screen, field } = event.target.dataset;
+        await this.waitForInputs();
+        this.subScreenId = screen;
+        this.subScreenField = field || null;
     }
 
     // JUJ110・120：キーを設定して事業を取得する（戻り値の名称は使用しない）
@@ -481,6 +552,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         this.sortDirection = undefined;
         this.headerMessages = [];
         this.clearNendoError();
+        this.numberInputs.forEach((el) => this.setInputError(el, ''));
     }
 
     pageOverflow = ''; // 表示前のページのスクロール設定（閉じたときに戻す）

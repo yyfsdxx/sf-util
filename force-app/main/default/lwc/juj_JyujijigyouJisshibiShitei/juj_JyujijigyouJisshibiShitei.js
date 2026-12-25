@@ -232,8 +232,18 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
         if (!day) {
             return;
         }
-        const keys = event.target.checked ? day.timeSlots.map(slotKey) : [];
-        this.setDaySelection(date, keys);
+        let isOn = event.target.checked;
+        // 本人割当済で選択中の時間帯がある日は、解除しても日付行は ON のままのため、OFF の操作しかできない。
+        // このため、未選択の時間帯が残っていればすべて選択、残っていなければ解除とする（2026/12/25）
+        const locked = new Set(this.ownAssigned[date] || []);
+        const current = new Set(this.selection[date] || []);
+        const slotKeys = day.timeSlots.map(slotKey);
+        if (!isOn && slotKeys.some((key) => locked.has(key) && current.has(key))) {
+            isOn = slotKeys.some((key) => !locked.has(key) && !current.has(key));
+        }
+        this.setDaySelection(date, isOn ? slotKeys : []);
+        // 操作の前後で日付行の選択状態が変わらない場合は再描画されないため、チェックボックスの表示を選択状態に合わせる
+        event.target.checked = this.isDaySelected(date);
     }
 
     // ========== 選択チェックボックス（時間帯行） ==========
@@ -279,6 +289,13 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     // 指定日の選択を置き換える（本人割当済の時間帯は変更しない）
     setDaySelection(date, keys) {
         this.selection = { ...this.selection, [date]: this.withLocked(date, keys) };
+    }
+
+    // その日の時間帯が1件以上選択されているか（日付行のチェックボックス）
+    isDaySelected(date) {
+        const day = this.days[date];
+        const selected = new Set(this.selection[date] || []);
+        return !!day && day.timeSlots.some((slot) => selected.has(slotKey(slot)));
     }
 
     // 本人割当済の時間帯は現在の選択状態を保つ（選択中は残し、未選択は追加しない）
@@ -461,7 +478,7 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
             biko: day ? day.biko : null,
             // 日付行の区分：割当人数が1以上の時間帯あり → 割当、実施日あり → 募集、実施日なし → 色付けなし
             rowClass: !day ? '' : subRows.some((s) => s.wariateNinzu > 0) ? ROW_WARIATE : ROW_BOSHU,
-            isSelected: subRows.some((s) => s.isSelected),
+            isSelected: this.isDaySelected(date),
             // 実施日なし、またはすべての時間帯が本人割当済の場合は選択不可
             isDisabled: !day || subRows.every((s) => s.isDisabled),
             hasSubRows: subRows.length > 0,
@@ -471,8 +488,8 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
         };
     }
 
-    // 全選択：表示期間内の選択可能な時間帯（本人割当済を除く）がすべて選択されている場合 ON
-    get isAllSelected() {
+    // 表示期間内の選択可能な時間帯（本人割当済を除く）：[日付, 時間帯のキー]
+    get selectableSlots() {
         const selectable = [];
         Object.values(this.days).forEach((day) => {
             const locked = new Set(this.ownAssigned[day.jisshibi] || []);
@@ -481,7 +498,18 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
                 .filter((key) => !locked.has(key))
                 .forEach((key) => selectable.push([day.jisshibi, key]));
         });
+        return selectable;
+    }
+
+    // 全選択：表示期間内の選択可能な時間帯がすべて選択されている場合 ON
+    get isAllSelected() {
+        const selectable = this.selectableSlots;
         return selectable.length > 0 && selectable.every(([date, key]) => (this.selection[date] || []).includes(key));
+    }
+
+    // 全選択：表示期間内に選択可能な時間帯がない場合（実施日のない月、すべて本人割当済）は非活性（2026/12/25）
+    get isMasterDisabled() {
+        return this.isActionDisabled || this.selectableSlots.length === 0;
     }
 
     // 前月・次月：範囲の開始・終了の場合は非活性

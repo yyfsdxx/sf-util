@@ -172,6 +172,43 @@ private class Juj_JigyoOboTourokuControllerTest {
         return [SELECT Id FROM Juji_Jigyo__c WHERE Juji_Juji_Jigyo_No__c = :JIGYO_NO LIMIT 1];
     }
 
+    // 任意入力項目をすべて入力可にする（スキルの対象税目は所得税のみ）
+    private static void allowOptionalItems() {
+        Juji_Jigyo__c j = jigyo();
+        j.Juji_Ouboji_Hisu_Nyuryoku_Flag_5Dankai__c = '0'; // 省略可
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_5Dankai__c = Juj_JigyoOboTourokuController.OPTIONAL_ON;
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Skill_Tok__c = Juj_JigyoOboTourokuController.OPTIONAL_ON;
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Tyosyo__c = Juj_JigyoOboTourokuController.OPTIONAL_ON;
+        j.Juji_Ouboji_Nini_Nyuryoku_Flag_Sodan__c = Juj_JigyoOboTourokuController.OPTIONAL_ON;
+        j.Juji_Skill_Syotoku_Zei__c = true; // 所得税
+        update j;
+    }
+
+    // 所得税・法人税のスキル、特記事項、著書、相談科目をすべて入力したフォーム
+    private static Juj_JigyoOboTourokuController.ApplicationForm fullForm() {
+        Juj_JigyoOboTourokuController.ApplicationForm f = form();
+        f.skills = new List<Juj_JigyoOboTourokuController.SkillValue>();
+        for (String field : new List<String>{ 'Oubo_Skill_Syotoku_Zei__c', 'Oubo_Skill_Hojin_Zei__c' }) {
+            Juj_JigyoOboTourokuController.SkillValue skill = new Juj_JigyoOboTourokuController.SkillValue();
+            skill.field = field;
+            skill.value = '5';
+            f.skills.add(skill);
+        }
+        f.skillNote = '特記事項';
+        f.chosho = '著書';
+        return f;
+    }
+
+    private static Juji_Jigyo_Oubo__c optionalItems(String jujishaNo) {
+        return [
+            SELECT Oubo_Skill_Syotoku_Zei__c, Oubo_Skill_Hojin_Zei__c, Oubo_Skill_Toki_Jiko__c, Oubo_Tyosyo_Ronbun__c,
+                Oubo_Sodan_Kamoku__c, Oubo_Juji_Kano_Yobi_Flag_Mon__c, Oubo_Kibo_Juji_Nisu__c
+            FROM Juji_Jigyo_Oubo__c
+            WHERE Oubo_Kaiin__r.Kaii_Toroku_No__c = :jujishaNo
+            LIMIT 1
+        ];
+    }
+
     private static Contact member() {
         return [SELECT Id FROM Contact WHERE Kaii_Toroku_No__c = :MEMBER_NO LIMIT 1];
     }
@@ -334,6 +371,17 @@ private class Juj_JigyoOboTourokuControllerTest {
         Juj_JigyoOboTourokuController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '近畿税理士会' LIMIT 1].Id;
         Map<String, Object> j = Juj_JigyoOboTourokuController.getJujisha(MEMBER_NO);
         Assert.areEqual('MEMBER', get(j, 'jujishaType'), '同じ税理士会の会員は取得できること');
+    }
+
+    // 会員：論理削除された会員は取得できない（所属税理士会の有無に関係なく。2026/12/25）
+    @IsTest
+    static void getJujisha_member_logicallyDeleted_notFound() {
+        Contact m = member();
+        m.Kaii_Ronri_Sakujyo_Flag__c = true;
+        update m;
+        Assert.isNull(Juj_JigyoOboTourokuController.getJujisha(MEMBER_NO), '所属税理士会がないユーザ');
+        Juj_JigyoOboTourokuController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '近畿税理士会' LIMIT 1].Id;
+        Assert.isNull(Juj_JigyoOboTourokuController.getJujisha(MEMBER_NO), '同じ税理士会のユーザ');
     }
 
     // 会員：他の税理士会のログインユーザからは取得できない
@@ -536,6 +584,7 @@ private class Juj_JigyoOboTourokuControllerTest {
     // 全日程従事可能は全曜日可
     @IsTest
     static void saveApplication_allDays_allWeekdaysKa() {
+        allowOptionalItems(); // 入力不可の項目は登録されないため、スキルを入力可にする
         Juj_JigyoOboTourokuController.SaveRequest req = addRequest(MEMBER_NO);
         req.form.allDays = true;
         req.form.weekdays = new List<String>();
@@ -545,6 +594,82 @@ private class Juj_JigyoOboTourokuControllerTest {
         Assert.areEqual(7, ((List<Object>) get(r, 'application.form.weekdays')).size());
         Assert.areEqual(1, ((List<Object>) get(r, 'application.form.skills')).size());
         Assert.areEqual(KEIKEN_ARI, get(r, 'application.form.keiken'));
+    }
+
+    // 追加モード：入力可の項目は登録し、対象外の科目は登録しない（2026/12/25）
+    @IsTest
+    static void saveApplication_addMode_editableItems_saved() {
+        allowOptionalItems();
+        Juj_JigyoOboTourokuController.SaveRequest req = addRequest(MEMBER_NO);
+        req.form = fullForm();
+        save(req);
+
+        Juji_Jigyo_Oubo__c app = optionalItems(MEMBER_NO);
+        Assert.areEqual('5', app.Oubo_Skill_Syotoku_Zei__c, '対象の科目は登録すること');
+        Assert.isNull(app.Oubo_Skill_Hojin_Zei__c, '対象外の科目は登録しないこと');
+        Assert.areEqual('特記事項', app.Oubo_Skill_Toki_Jiko__c);
+        Assert.areEqual('著書', app.Oubo_Tyosyo_Ronbun__c);
+        Assert.areEqual('所得税', app.Oubo_Sodan_Kamoku__c);
+        Assert.areEqual(Juj_JigyoOboTourokuController.WEEKDAY_KA, app.Oubo_Juji_Kano_Yobi_Flag_Mon__c);
+        Assert.areEqual(3, app.Oubo_Kibo_Juji_Nisu__c);
+    }
+
+    // 追加モード：入力不可の項目に値が残っていても登録しない（番号の変更で前の応募の値が残った場合。2026/12/25）
+    @IsTest
+    static void saveApplication_addMode_notEditableItems_cleared() {
+        Juji_Jigyo__c j = jigyo();
+        j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Yobi__c = '0'; // 省略可
+        j.Juji_Ouboji_Hisu_Nyuryoku_Flag_Kano_Hi__c = Juj_JigyoOboTourokuController.REQUIRED_ON; // 従事可能曜日は入力不可
+        j.Juji_Skill_Syotoku_Zei__c = true; // 対象の科目でも、スキル全体が入力不可（省略可＋禁止）なら登録しない
+        update j;
+        Juj_JigyoOboTourokuController.SaveRequest req = addRequest(MEMBER_NO);
+        req.form = fullForm();
+        save(req);
+
+        Juji_Jigyo_Oubo__c app = optionalItems(MEMBER_NO);
+        Assert.isNull(app.Oubo_Skill_Syotoku_Zei__c);
+        Assert.isNull(app.Oubo_Skill_Hojin_Zei__c);
+        Assert.isNull(app.Oubo_Skill_Toki_Jiko__c);
+        Assert.isNull(app.Oubo_Tyosyo_Ronbun__c);
+        Assert.isNull(app.Oubo_Sodan_Kamoku__c);
+        Assert.areEqual(Juj_JigyoOboTourokuController.WEEKDAY_FUKA, app.Oubo_Juji_Kano_Yobi_Flag_Mon__c);
+        Assert.areEqual(3, app.Oubo_Kibo_Juji_Nisu__c, '入力可の項目は登録すること');
+    }
+
+    // 変更モード：入力不可の項目でも登録済みの値は変えない（2026/12/25）
+    @IsTest
+    static void saveApplication_changeMode_notEditableItems_kept() {
+        Juji_Jigyo_Oubo__c app = createMemberApplication(1);
+        Juj_JigyoOboTourokuController.SaveRequest req = changeRequest(app);
+        req.form = fullForm();
+        save(req);
+        Assert.areEqual('特記事項', optionalItems(MEMBER_NO).Oubo_Skill_Toki_Jiko__c, '画面の値（登録済みの値）のまま登録すること');
+    }
+
+    // 希望従事日数の形式：1以上・3桁以内の半角数字以外はエラー（画面でもチェック済み。2026/12/25）
+    @IsTest
+    static void saveApplication_kibouNissuFormat_error() {
+        for (String value : new List<String>{ '1e2', '1.0', '0001', '+5', '-1', '0', '000', '５', 'a' }) {
+            Juj_JigyoOboTourokuController.SaveRequest req = addRequest(MEMBER_NO);
+            req.form.kibouNissu = value;
+            try {
+                save(req);
+                Assert.fail('例外が発生すること：' + value);
+            } catch (AuraHandledException e) {
+                Assert.areEqual(Juj_JigyoOboTourokuController.E_KIBOU_NISSU[1], e.getMessage(), value);
+            }
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Juji_Jigyo_Oubo__c]);
+    }
+
+    // 希望従事日数：読込時は小数点のない半角数字で返す（画面の形式チェックに合わせる）
+    @IsTest
+    static void saveApplication_kibouNissu_maxValue_loadedAsInteger() {
+        Juj_JigyoOboTourokuController.SaveRequest req = addRequest(MEMBER_NO);
+        req.form.kibouNissu = '999';
+        save(req);
+        Map<String, Object> r = Juj_JigyoOboTourokuController.loadApplication(null, JIGYO_NO, BASYO_NO, NENDO, MEMBER_NO);
+        Assert.areEqual('999', get(r, 'application.form.kibouNissu'));
     }
 
     // 追加モードで登録済みはエラー

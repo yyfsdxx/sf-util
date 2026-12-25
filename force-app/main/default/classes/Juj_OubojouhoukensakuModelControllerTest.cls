@@ -217,6 +217,17 @@ private class Juj_OubojouhoukensakuModelControllerTest {
         return Juj_OubojouhoukensakuModelController.getName(nameType, code, JIGYO_NO, BASYO_NO, NENDO);
     }
 
+    // 論理削除された会員：氏名を取得せず、その会員の応募は検索結果に含めない（2026/12/25）
+    @IsTest
+    static void logicallyDeletedMember_excluded() {
+        Integer beforeCount = search(cond()).size();
+        Contact m = [SELECT Id FROM Contact WHERE Kaii_Toroku_No__c = '1000001'];
+        m.Kaii_Ronri_Sakujyo_Flag__c = true;
+        update m;
+        Assert.isNull(name(Juj_OubojouhoukensakuModelController.NAME_TOROKU, '1000001'), '氏名は取得しないこと');
+        Assert.areEqual(beforeCount - 1, search(cond()).size(), 'その会員の応募（1件）のみ除かれること');
+    }
+
     // 登録番号：従事事業の税理士会以外の会員は氏名を取得しない（会員は税理士会の会員に限り共有に関係なく取得。2026/12/22）
     @IsTest
     static void getName_toroku_otherKaiMember_null() {
@@ -260,11 +271,10 @@ private class Juj_OubojouhoukensakuModelControllerTest {
     // 支部名：従事事業が取得できない場合は、ログインユーザ（外部ユーザ）の税理士会の支部から取得（防御用）
     @IsTest
     static void getName_shibuWithoutJigyo_loginUserKai() {
-        // 支部の職員（所属事務局＝支部、所属税理士会＝テスト税理士会）
-        Juj_OubojouhoukensakuModelController.loginAccountIdForTest = [SELECT Id FROM Account WHERE Name = 'テスト西支部'].Id;
+        // ログインユーザの所属税理士会は共通部品（Juj_CommonController.getLoginUserInfo().kaiId）で判定する
+        Juj_OubojouhoukensakuModelController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '近畿税理士会'].Id;
         Assert.areEqual('東支部', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001', null, null, null));
-        // 本会の職員（所属事務局＝税理士会自身）
-        Juj_OubojouhoukensakuModelController.loginAccountIdForTest = [SELECT Id FROM Account WHERE Name = '別の税理士会'].Id;
+        Juj_OubojouhoukensakuModelController.kaiIdForTest = [SELECT Id FROM Account WHERE Name = '別の税理士会'].Id;
         Assert.areEqual('別の会の東支部', Juj_OubojouhoukensakuModelController.getName(Juj_OubojouhoukensakuModelController.NAME_SHIBU, '001', null, null, null));
     }
 

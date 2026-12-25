@@ -178,6 +178,20 @@ private class Juj_JyujijigyouJisshibiShiteiTest {
         Assert.areEqual('テスト 太郎', get(r, 'jujishaName'), '同じ税理士会の会員は取得できること');
     }
 
+    // 会員：論理削除された会員はエラー（従事者が存在しない。2026/12/25）
+    @IsTest
+    static void init_member_logicallyDeleted_error() {
+        Contact m = [SELECT Id FROM Contact WHERE Kaii_Toroku_No__c = :MEMBER_NO];
+        m.Kaii_Ronri_Sakujyo_Flag__c = true;
+        update m;
+        try {
+            Juj_JyujijigyouJisshibiShiteiController.init(JIGYO_NO, BASYO_NO, NENDO, MEMBER_NO);
+            Assert.fail('例外が発生すること');
+        } catch (Exception e) {
+            assertAuraError(Juj_JyujijigyouJisshibiShiteiController.E_JUJISHA_NOT_FOUND, e);
+        }
+    }
+
     // 会員：他の税理士会のログインユーザからはエラー（従事者が存在しない）
     @IsTest
     static void init_member_otherKai_error() {

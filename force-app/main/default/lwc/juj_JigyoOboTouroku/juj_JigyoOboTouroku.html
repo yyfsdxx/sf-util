@@ -281,7 +281,7 @@
                                 <!-- 初期化・読込時にエラー表示を消すため再作成する（formRenderKeys） -->
                                 <template for:each={formRenderKeys} for:item="renderKey">
                                     <div key={renderKey}>
-                                        <lightning-input type="number" label={labels.kibouNissu} value={form.kibouNissu} data-field="kibouNissu" data-validate="true" onchange={handleFormChange} required={isKibouNissuRequired} disabled={isApplicationDisabled} min="1" max="999" step="1" message-when-value-missing={kibouNissuRequiredMessage} message-when-bad-input={kibouNissuFormatMessage} message-when-step-mismatch={kibouNissuFormatMessage} message-when-range-underflow={kibouNissuFormatMessage} message-when-range-overflow={kibouNissuFormatMessage}></lightning-input>
+                                        <lightning-input type="text" label={labels.kibouNissu} value={form.kibouNissu} data-field="kibouNissu" data-validate="true" onchange={handleFormChange} required={isKibouNissuRequired} disabled={isApplicationDisabled} pattern={kibouNissuPattern} message-when-value-missing={kibouNissuRequiredMessage} message-when-pattern-mismatch={kibouNissuFormatMessage}></lightning-input>
                                     </div>
                                 </template>
                             </div>
@@ -401,6 +401,7 @@
     <!-- 共通の検索子画面 -->
     <template if:true={isJigyoSearchOpen}>
         <c-juj_-jigyo-kensaku
+            initial-params={jigyoSearchParams}
             z-index-level={subScreenLevel}
             onselect={handleJigyoSearchSelect}
             onclose={handleJigyoSearchClose}
@@ -408,6 +409,7 @@
     </template>
     <template if:true={isBasyoSearchOpen}>
         <c-juj_-basho-kensaku
+            initial-params={basyoSearchParams}
             z-index-level={subScreenLevel}
             onselect={handleBasyoSearchSelect}
             onclose={handleBasyoSearchClose}
@@ -415,6 +417,7 @@
     </template>
     <template if:true={isJujishaSearchOpen}>
         <c-juj_-taishosha-kensaku
+            initial-params={jujishaSearchParams}
             z-index-level={subScreenLevel}
             onselect={handleJujishaSearchSelect}
             onclose={handleJujishaSearchClose}

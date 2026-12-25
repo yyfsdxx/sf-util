@@ -28,6 +28,16 @@ const SUB_SCREEN_LEVEL = 1;
 // 検索子画面・従事事業基本情報表示から受け取る値は数値の場合もあるため文字列にする
 const toText = (value) => (value == null ? '' : String(value));
 
+// 入力欄の値の前後の空白を除いて返す（空白のみの入力は未入力として扱う。2026/12/25）
+// ※ 除いた結果が画面の保持値と同じ場合は再描画されないため、入力欄にも設定する
+const trimInput = (el) => {
+    const value = toText(el.value).trim();
+    if (el.value !== value) {
+        el.value = value;
+    }
+    return value;
+};
+
 // 遷移元
 const FROM_JIGYO_INFO = 'JIGYO_INFO'; // 従事事業基本情報
 const FROM_MENU = 'MENU'; // 従事事業メニュー
@@ -68,6 +78,8 @@ const TITLE = {
 
 // 実施年度：半角数字4桁（西暦）
 const NENDO_PATTERN = /^[0-9]{4}$/;
+// 希望従事日数：1以上・3桁以内の半角数字（1e2・1.0・+5・0001 等は不可。Apex でもチェックする。2026/12/25）
+const KIBOU_NISSU_PATTERN = '(?=.*[1-9])[0-9]{1,3}';
 // 連絡先（固定電話・携帯電話・FAX）：ハイフン必須の電話番号形式（CSV 登録と同じ）。桁数は html の max-length＝項目の桁数 14
 //   ① 数字2～5桁-数字1～4桁-数字4桁（03-1234-5678、090-1234-5678、0480-12-3456）
 //   ② 数字4桁-数字3桁-数字3桁（0120-123-456）
@@ -188,6 +200,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     prevJigyoKey = emptyJigyoKey();
     basyoName = '';
     jigyo = {}; // {}＝未取得
+    isJigyoLoadFailed = false; // 直前の従事事業の取得がエラー（値が変わっていなくても次のフォーカスアウトで取得し直す）
     lastUketukeNo = null;
 
     // 従事者情報部
@@ -283,7 +296,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
                 jisiNendo: toText(recordData.jisshiNendo)
             };
             await this.loadJigyo();
-            this.prevJigyoKey = { ...this.jigyoKey };
             // 事業の取得後に再初期化し、スキルの初期値（対象税目＝3）を設定する
             this.resetApplicationForm();
         }
@@ -292,13 +304,34 @@ export default class JujJigyoOboTouroku extends LightningElement {
     // ========== 従事事業キーのフォーカスアウト ==========
     handleJigyoKeyBlur(event) {
         const field = event.target.dataset.field;
-        this.jigyoKey = { ...this.jigyoKey, [field]: event.target.value };
+        this.jigyoKey = { ...this.jigyoKey, [field]: trimInput(event.target) };
         this.onJigyoKeyChanged();
     }
 
     // ========== 従事事業検索（JUJ110） ==========
+    // 検索条件の初期値：画面の従事事業キーと、取得した事業の支部コード（子画面を開く前に waitForInputs で最新の値にする）
+    get jigyoSearchParams() {
+        const { jujiJigyoNo, jujiBasyoNo, jisiNendo } = this.jigyoKey;
+        return {
+            jigyoNoFrom: jujiJigyoNo,
+            jigyoNoTo: jujiJigyoNo,
+            bashoNoFrom: jujiBasyoNo,
+            bashoNoTo: jujiBasyoNo,
+            nendoFrom: jisiNendo,
+            nendoTo: jisiNendo,
+            shibuCodeFrom: this.jigyoShibuCode,
+            shibuCodeTo: this.jigyoShibuCode
+        };
+    }
+
+    // 取得した事業の支部コード（未取得の場合は空白）
+    get jigyoShibuCode() {
+        return this.jigyo.shibuCode || '';
+    }
+
     // フォーカスアウトと同じ扱いのため、メッセージは消去しない
-    handleJigyoSearchClick() {
+    async handleJigyoSearchClick() {
+        await this.waitForInputs();
         this.isJigyoSearchOpen = true;
     }
 
@@ -319,7 +352,18 @@ export default class JujJigyoOboTouroku extends LightningElement {
     }
 
     // ========== 従事場所検索（JUJ120） ==========
-    handleBasyoSearchClick() {
+    // 検索条件の初期値：画面の従事場所No. と、取得した事業の支部コード
+    get basyoSearchParams() {
+        return {
+            bashoNoFrom: this.jigyoKey.jujiBasyoNo,
+            bashoNoTo: this.jigyoKey.jujiBasyoNo,
+            shibuCodeFrom: this.jigyoShibuCode,
+            shibuCodeTo: this.jigyoShibuCode
+        };
+    }
+
+    async handleBasyoSearchClick() {
+        await this.waitForInputs();
         this.isBasyoSearchOpen = true;
     }
 
@@ -361,53 +405,82 @@ export default class JujJigyoOboTouroku extends LightningElement {
     async applyJigyoKeyChange() {
         // 入力された項目の未入力エラーのみ消去する（頭部メッセージは次のボタン押下まで保持する）
         this.clearRequiredErrors(REQUIRED_JIGYO_KEY, this.jigyoKey);
+        // 値が変わっていない場合は何もしない（直前の取得がエラーの場合は取得し直す。2026/12/25）
+        const key = { ...this.jigyoKey };
+        const isChanged = !this.isSameJigyoKey(key, this.prevJigyoKey);
+        if (!isChanged && !this.isJigyoLoadFailed) {
+            return;
+        }
         await this.loadJigyo();
+        // 取得中にキーがさらに変わった場合は、後の変更の処理に任せる
+        if (!this.isSameJigyoKey(key, this.jigyoKey)) {
+            return;
+        }
         // キーが変わった場合は応募情報部を初期化して追加モードとする（従事者は保持し、確認ダイアログは表示しない）
-        if (!this.isSameJigyoKey(this.jigyoKey, this.prevJigyoKey)) {
+        // 取得し直した場合も、追加モードならスキルの初期値を設定するため初期化する（取得できるまで入力不可のため、入力内容は失われない）
+        if (isChanged || !this.isChangeMode) {
             this.resetApplicationForm();
         }
-        this.prevJigyoKey = { ...this.jigyoKey };
     }
 
     // ========== 従事場所名・従事事業の取得 ==========
+    // 取得を始めた時点のキーを prevJigyoKey（変更前の値）とする
     async loadJigyo() {
-        const { jujiJigyoNo, jujiBasyoNo, jisiNendo } = this.jigyoKey;
-        // 従事場所No. が変わっていない場合、従事場所名は再設定しない（表示のちらつき防止）
-        const isBasyoChanged = jujiBasyoNo !== this.prevJigyoKey.jujiBasyoNo;
-        if (isBasyoChanged) {
+        const key = { ...this.jigyoKey };
+        const prevKey = this.prevJigyoKey;
+        this.prevJigyoKey = key;
+        this.isJigyoLoadFailed = false;
+        // 従事場所No. が変わっていない場合、従事場所名は取得結果が返るまで保持する（表示のちらつき防止）
+        if (key.jujiBasyoNo !== prevKey.jujiBasyoNo) {
             this.basyoName = '';
         }
         // キーが変わった場合は、取得中に旧事業の設定で入力・登録できないよう先に空白とする
         // （変わっていない場合は表示のちらつき防止のため保持する）
-        if (!this.isSameJigyoKey(this.jigyoKey, this.prevJigyoKey)) {
+        if (!this.isSameJigyoKey(key, prevKey)) {
             this.jigyo = {};
             this.lastUketukeNo = null;
         }
-        // 従事場所No. のみでは従事場所名、3項目すべてで従事事業を取得する
-        if (!jujiBasyoNo && !(jujiJigyoNo && jisiNendo)) {
+        // 従事場所No. のみでは従事場所名、3項目すべてで従事事業を取得する（従事場所No. がない場合は取得するものがない）
+        if (!key.jujiBasyoNo) {
             return;
         }
         try {
-            const result = await getJigyo({ ...this.jigyoKey });
-            if (isBasyoChanged) {
-                this.basyoName = result.basyoName || '';
+            const result = await getJigyo({ ...key });
+            // 取得中にキーが変わった場合は、古い取得結果を表示しない
+            if (!this.isSameJigyoKey(key, this.jigyoKey)) {
+                return;
             }
+            this.basyoName = result.basyoName || '';
             // 取得できなかった場合は応募情報部が非活性になる（isApplicationDisabled）
             this.jigyo = result.jigyo || {};
             this.lastUketukeNo = result.jigyo ? result.jigyo.lastUketukeNo : null;
         } catch (error) {
+            if (!this.isSameJigyoKey(key, this.jigyoKey)) {
+                return;
+            }
+            this.isJigyoLoadFailed = true;
             this.showError(error);
         }
     }
 
     // ========== 登録番号/相談員番号のフォーカスアウト ==========
     handleJujishaNoBlur(event) {
-        this.jujishaNo = event.target.value;
+        this.jujishaNo = trimInput(event.target);
         this.onJujishaNoChanged();
     }
 
     // ========== 従事対象者検索（JUJ140） ==========
-    handleJujishaSearchClick() {
+    // 検索条件の初期値：画面の登録番号/相談員番号と、取得した事業の支部コード
+    get jujishaSearchParams() {
+        return {
+            targetNo: this.jujishaNo,
+            shibuCodeFrom: this.jigyoShibuCode,
+            shibuCodeTo: this.jigyoShibuCode
+        };
+    }
+
+    async handleJujishaSearchClick() {
+        await this.waitForInputs();
         this.isJujishaSearchOpen = true;
     }
 
@@ -447,9 +520,13 @@ export default class JujJigyoOboTouroku extends LightningElement {
         if (!this.jujishaNo) {
             return;
         }
+        const jujishaNo = this.jujishaNo;
         try {
-            const result = await getJujisha({ jujishaNo: this.jujishaNo });
-            this.jujisha = result || {};
+            const result = await getJujisha({ jujishaNo });
+            // 取得中に番号が変わった場合は、古い取得結果を表示しない
+            if (jujishaNo === this.jujishaNo) {
+                this.jujisha = result || {};
+            }
         } catch (error) {
             this.showError(error);
         }
@@ -503,7 +580,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
             if (this.fromScreen === FROM_MENU) {
                 this.jigyoKey = { ...res.jigyoKey };
                 await this.loadJigyo();
-                this.prevJigyoKey = { ...this.jigyoKey };
             }
             // 選択された応募を変更モードで表示する
             this.jujishaNo = res.jujishaNo;
@@ -744,6 +820,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
         if (this.fromScreen === FROM_MENU) {
             this.jigyoKey = emptyJigyoKey();
             this.prevJigyoKey = emptyJigyoKey();
+            this.isJigyoLoadFailed = false;
             this.basyoName = '';
             this.jigyo = {};
             this.lastUketukeNo = null;
@@ -753,6 +830,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     }
 
     async handleBackClick() {
+        await this.waitForInputs();
         if (!(await this.confirmDiscard(TITLE.BACK))) {
             return;
         }
@@ -760,6 +838,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     }
 
     async handleMenuClick() {
+        await this.waitForInputs();
         if (!(await this.confirmDiscard(TITLE.MENU))) {
             return;
         }
@@ -977,6 +1056,10 @@ export default class JujJigyoOboTouroku extends LightningElement {
 
     get kibouNissuFormatMessage() {
         return MSG.KIBOU_NISSU_FORMAT;
+    }
+
+    get kibouNissuPattern() {
+        return KIBOU_NISSU_PATTERN;
     }
 
     get telPattern() {

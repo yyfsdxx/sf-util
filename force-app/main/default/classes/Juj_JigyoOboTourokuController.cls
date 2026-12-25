@@ -103,6 +103,13 @@ public with sharing class Juj_JigyoOboTourokuController {
         'JUJ080-E007',
         '割当済みの従事可能日は削除できません。従事可能日を入力し直してください。'
     }; // No.17-3（2026/12/08 変更：割当済みの応募明細の削除を不可とする）
+    // 希望従事日数の形式（画面でもチェック済み。サーバ側は防御用。2026/12/25）【要確認】ID は暫定
+    @TestVisible
+    private static final List<String> E_KIBOU_NISSU = new List<String>{
+        'JUJ080-E009',
+        '希望従事日数は3桁以内の1以上の半角数字で入力してください。'
+    }; // No.10
+    private static final String KIBOU_NISSU_PATTERN = '(?=.*[1-9])[0-9]{1,3}'; // 1以上・3桁以内の半角数字
 
     // 割当フラグ（仮割当）・確定フラグの ON の値
     @TestVisible
@@ -253,6 +260,7 @@ public with sharing class Juj_JigyoOboTourokuController {
         try {
             SaveRequest request = (SaveRequest) JSON.deserialize(requestJson, SaveRequest.class);
             Boolean isAdd = request.applicationId == null;
+            checkKibouNissu(request.form);
 
             // 従事事業をロックして取得する（受付番号の採番の重複を防ぐ）
             Juji_Jigyo__c jigyo = selectJigyo(request.jigyoKey, true);
@@ -305,6 +313,7 @@ public with sharing class Juj_JigyoOboTourokuController {
             }
             applyForm(rec, request.form);
             if (isAdd) {
+                clearNotEditable(rec, getInputControl(jigyo));
                 Database.insert(rec, AccessLevel.USER_MODE);
             } else {
                 Database.update(rec, AccessLevel.USER_MODE);
@@ -457,7 +466,7 @@ public with sharing class Juj_JigyoOboTourokuController {
             if (apps.isEmpty()) {
                 return false;
             }
-            List<Juji_Jigyo_Oubo__c> targets = selectDeleteChunk(selectJigyo(key, false).Id);
+            List<Juji_Jigyo_Oubo__c> targets = selectDeleteChunk(apps[0].Oubo_Juji_Jigyo__c);
             if (targets.isEmpty()) {
                 // 1件の応募の応募明細が上限を超える等で削除できない場合（通常は発生しない。画面の繰り返しを止める）
                 throw error(E_DELETE_ALL_STUCK);
@@ -553,7 +562,7 @@ public with sharing class Juj_JigyoOboTourokuController {
         }
         checkBulkAssigning(jigyo.Id);
         List<Juji_Jigyo_Oubo__c> apps = [
-            SELECT Id, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
+            SELECT Id, Oubo_Juji_Jigyo__c, Oubo_Kaiin__c, Oubo_Soudanin_Master__c
             FROM Juji_Jigyo_Oubo__c
             WHERE Oubo_Juji_Jigyo__c = :jigyo.Id
             WITH USER_MODE
@@ -646,7 +655,8 @@ public with sharing class Juj_JigyoOboTourokuController {
                 + ' Kaii_Sibu__r.Jims_Sibu_Code__c, Kaii_Sibu__r.Jims_Sibu_Name__c,'
                 + ' Kaii_Jimusyo_Syozaiti__c, Kaii_Jimusyo_Tel_No__c, Kaii_Jimusyo_Fax_No__c, Kaii_Taikai_Nengapi__c'
                 + ' FROM Contact'
-                + ' WHERE Kaii_Toroku_No__c = :jujishaNo';
+                + ' WHERE Kaii_Toroku_No__c = :jujishaNo'
+                + ' AND Kaii_Ronri_Sakujyo_Flag__c = false'; // 論理削除された会員は除く（CSV 登録と同じ。2026/12/25）
             AccessLevel mode = AccessLevel.USER_MODE;
             if (kaiId != null) {
                 soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';
@@ -888,7 +898,8 @@ public with sharing class Juj_JigyoOboTourokuController {
                 form.weekdays.add(day);
             }
         }
-        form.kibouNissu = app.Oubo_Kibo_Juji_Nisu__c == null ? null : String.valueOf(app.Oubo_Kibo_Juji_Nisu__c);
+        // 画面の形式チェック（半角数字のみ）に合うよう、小数点を付けずに返す
+        form.kibouNissu = app.Oubo_Kibo_Juji_Nisu__c == null ? null : String.valueOf(app.Oubo_Kibo_Juji_Nisu__c.intValue());
         form.keiken = app.Oubo_Juji_Keiken__c;
         form.skills = new List<SkillValue>();
         for (String field : SKILL_FIELDS) {
@@ -964,6 +975,42 @@ public with sharing class Juj_JigyoOboTourokuController {
         rec.Oubo_Skill_Toki_Jiko__c = form.skillNote;
         rec.Oubo_Tyosyo_Ronbun__c = form.chosho;
         rec.Oubo_Sodan_Kamoku__c = form.sodanKamoku;
+    }
+
+    // 希望従事日数の形式チェック（4.入力チェック No.10）。未入力は対象外（必須チェックは画面で行う）
+    private static void checkKibouNissu(ApplicationForm form) {
+        if (form == null || String.isBlank(form.kibouNissu)) {
+            return;
+        }
+        if (!Pattern.matches(KIBOU_NISSU_PATTERN, form.kibouNissu)) {
+            throw error(E_KIBOU_NISSU);
+        }
+    }
+
+    // 追加モードの登録時、事業の設定で入力不可の項目は空（従事可能曜日は「不可」）とする（2026/12/25）
+    // 応募を表示した後に番号を変更して追加モードになった場合、入力内容は保持されるため、
+    // 入力不可の項目に前の従事者の値が残っていても登録しないようにする（変更モードでは登録済みの値を変えないため行わない）
+    private static void clearNotEditable(Juji_Jigyo_Oubo__c rec, InputControl ctrl) {
+        if (ctrl.requiredKanoubi) {
+            for (String day : WEEKDAYS) {
+                rec.put(WEEKDAY_FIELDS.get(day), WEEKDAY_FUKA);
+            }
+        }
+        Boolean isSkillEditable = ctrl.requiredSkill || ctrl.optionalSkill;
+        for (String field : SKILL_FIELDS) {
+            if (!isSkillEditable || !ctrl.skillTargets.contains(field)) {
+                rec.put(field, null);
+            }
+        }
+        if (!ctrl.optionalSkillNote) {
+            rec.Oubo_Skill_Toki_Jiko__c = null;
+        }
+        if (!ctrl.optionalChosho) {
+            rec.Oubo_Tyosyo_Ronbun__c = null;
+        }
+        if (!ctrl.optionalSodanKamoku) {
+            rec.Oubo_Sodan_Kamoku__c = null;
+        }
     }
 
     // 事業の必須入力フラグ・任意入力フラグ → 画面の入力制御

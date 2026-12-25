@@ -199,23 +199,16 @@ public with sharing class Juj_OubojouhoukensakuModelController {
         return shozoku != null ? shozoku : jigyo.Juji_Jimusyo_Hojin__c;
     }
 
-    // ログインユーザの税理士会：所属事務局（User.AccountId）の所属税理士会。ない場合（本会の職員）は所属事務局自身。
-    // 内部ユーザ（AccountId なし）は null
+    // ログインユーザの所属税理士会（共通部品 Juj_CommonController.getLoginUserInfo().kaiId。内部ユーザ等は null。
+    // 2026/12/25 JUJ080・JUJ081 と同じく共通部品から取得するよう変更）
     @TestVisible
-    private static Id loginAccountIdForTest; // テスト用（外部ユーザを作成せずに所属事務局を指定する）
+    private static String kaiIdForTest; // テスト用（外部ユーザを作成せずに所属税理士会を指定する）
 
     private static Id loginUserKaiId() {
-        Id accountId = Test.isRunningTest() && loginAccountIdForTest != null
-            ? loginAccountIdForTest
-            : [SELECT AccountId FROM User WHERE Id = :UserInfo.getUserId() WITH USER_MODE].AccountId;
-        if (accountId == null) {
-            return null;
+        if (Test.isRunningTest() && kaiIdForTest != null) {
+            return kaiIdForTest;
         }
-        List<Account> recs = [SELECT Id, Jims_Shozoku_Zerisikai__c FROM Account WHERE Id = :accountId WITH USER_MODE];
-        if (recs.isEmpty()) {
-            return null;
-        }
-        return recs[0].Jims_Shozoku_Zerisikai__c != null ? recs[0].Jims_Shozoku_Zerisikai__c : recs[0].Id;
+        return Juj_CommonController.getLoginUserInfo().kaiId;
     }
 
     // 従事事業応募の検索。条件は入力された項目のみ付ける
@@ -240,7 +233,11 @@ public with sharing class Juj_OubojouhoukensakuModelController {
             binds.put('namePattern', namePattern);
         }
 
-        List<String> memberConds = new List<String>{ 'Oubo_Kaiin__c != null' };
+        // 論理削除された会員の応募は対象外（JUJ080 でその会員を取得できず、選択しても表示・更新できないため。2026/12/25）
+        List<String> memberConds = new List<String>{
+            'Oubo_Kaiin__c != null',
+            'Oubo_Kaiin__r.Kaii_Ronri_Sakujyo_Flag__c = false'
+        };
         addRange(memberConds, binds, 'Oubo_Kaiin__r.Kaii_Toroku_No__c', 'torokuNo', cond.torokuNoFrom, cond.torokuNoTo);
         addRange(memberConds, binds, 'Oubo_Kaiin__r.Kaii_Sibu__r.Jims_Sibu_Code__c', 'shibuCode', cond.shibuCodeFrom, cond.shibuCodeTo);
         // 支部コードは税理士会ごとに一意のため、従事事業の税理士会の支部に限る（2026/12/08）
@@ -308,7 +305,8 @@ public with sharing class Juj_OubojouhoukensakuModelController {
     private without sharing class MemberQuery {
         String name(String torokuNo, Id kaiId) {
             Map<String, Object> binds = new Map<String, Object>{ 'torokuNo' => torokuNo };
-            String soql = 'SELECT Name FROM Contact WHERE Kaii_Toroku_No__c = :torokuNo';
+            String soql = 'SELECT Name FROM Contact WHERE Kaii_Toroku_No__c = :torokuNo'
+                + ' AND Kaii_Ronri_Sakujyo_Flag__c = false'; // 論理削除された会員は除く（CSV 登録と同じ。2026/12/25）
             AccessLevel mode = AccessLevel.USER_MODE;
             if (kaiId != null) {
                 soql += ' AND Account.Jims_Shozoku_Zerisikai__c = :kaiId';
