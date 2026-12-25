@@ -14,9 +14,56 @@
 import { LightningElement, api, wire } from 'lwc';
 import { getObjectInfos } from 'lightning/uiObjectInfoApi';
 
-import init from '@salesforce/apex/Juj_JyujijigyouJisshibiShiteiController.init';
-import getDays from '@salesforce/apex/Juj_JyujijigyouJisshibiShiteiController.getDays';
-import checkSave from '@salesforce/apex/Juj_JyujijigyouJisshibiShiteiController.checkSave';
+import apexInit from '@salesforce/apex/Juj_JyujijigyouJisshibiShiteiController.init';
+import apexGetDays from '@salesforce/apex/Juj_JyujijigyouJisshibiShiteiController.getDays';
+import apexCheckSave from '@salesforce/apex/Juj_JyujijigyouJisshibiShiteiController.checkSave';
+
+// ========== 多重押下防止（Apex 実行中のスピナー管理。実装ガイド 案2：各画面に内包する） ==========
+// Apex の実行中は画面全体をスピナーで覆い、クリック等の操作を受け付けない
+let pendingApexCount = 0;
+const pendingApexListeners = new Set();
+
+function notifyApexPendingChanged() {
+    const isRunning = pendingApexCount > 0;
+    pendingApexListeners.forEach((listener) => listener(isRunning));
+}
+
+function subscribeApexPending(listener) {
+    pendingApexListeners.add(listener);
+    listener(pendingApexCount > 0);
+    return () => pendingApexListeners.delete(listener);
+}
+
+// 処理（Promise）が終わるまでスピナーを表示する
+function trackApexPending(promise) {
+    pendingApexCount++;
+    if (pendingApexCount === 1) {
+        notifyApexPendingChanged();
+    }
+    return Promise.resolve(promise).finally(() => {
+        pendingApexCount--;
+        if (pendingApexCount === 0) {
+            notifyApexPendingChanged();
+        }
+    });
+}
+
+// Apex メソッドをスピナー表示付きの関数にする（@wire のメソッドは対象外）
+function withApexSpinner(apexMethod) {
+    return (...args) => {
+        let promise;
+        try {
+            promise = apexMethod(...args);
+        } catch (error) {
+            promise = Promise.reject(error);
+        }
+        return trackApexPending(promise);
+    };
+}
+
+const init = withApexSpinner(apexInit);
+const getDays = withApexSpinner(apexGetDays);
+const checkSave = withApexSpinner(apexCheckSave);
 
 // メッセージ【要確認 QA-20】
 const MSG = {
@@ -115,7 +162,8 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     maxMonth;
     textStyleClass = CELL_CLIP;
     headerMessages = [];
-    isLoading = false;
+    isApexRunning = false; // Apex の実行中（スピナーを表示する）
+    unsubscribeApexPending;
 
     pageOverflow = ''; // 表示前のページのスクロール設定（閉じたときに戻す）
 
@@ -132,9 +180,11 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
 
     // ========== 画面初期化 ==========
     async connectedCallback() {
+        this.unsubscribeApexPending = subscribeApexPending((isRunning) => {
+            this.isApexRunning = isRunning;
+        });
         this.lockPageScroll();
         const key = this.jigyoKey || {};
-        this.isLoading = true;
         try {
             const result = await init({ ...key, jujishaNo: this.jujishaNo });
             this.headerData = {
@@ -170,8 +220,6 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
         } catch (error) {
             // 従事事業・従事者を取得できなかった場合は画面を閉じ、JUJ080 にエラーを表示する
             this.dispatchEvent(new CustomEvent('close', { detail: { errorMessage: this.errorText(error) } }));
-        } finally {
-            this.isLoading = false;
         }
     }
 
@@ -209,7 +257,6 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     // ========== 一覧表示 ==========
     // 表示期間（表示年月の1日〜末日）の実施日・割当人数を取得する
     async loadDays() {
-        this.isLoading = true;
         try {
             const result = await getDays({ ...this.jigyoKey, fromDate: this.periodFrom, toDate: this.periodTo });
             const days = {};
@@ -219,8 +266,6 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
             this.days = days;
         } catch (error) {
             this.showError(error);
-        } finally {
-            this.isLoading = false;
         }
     }
 
@@ -340,6 +385,10 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     }
 
     disconnectedCallback() {
+        if (this.unsubscribeApexPending) {
+            this.unsubscribeApexPending();
+            this.unsubscribeApexPending = undefined;
+        }
         this.unlockPageScroll();
     }
 
@@ -523,7 +572,7 @@ export default class JujJyujijigyouJisshibiShitei extends LightningElement {
     }
 
     get isActionDisabled() {
-        return this.noJisshibi || this.isLoading;
+        return this.noJisshibi || this.isApexRunning;
     }
 
     get hasHeaderMessages() {

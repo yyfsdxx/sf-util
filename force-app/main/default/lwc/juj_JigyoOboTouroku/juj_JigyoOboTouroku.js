@@ -15,12 +15,65 @@ import { getObjectInfos } from 'lightning/uiObjectInfoApi';
 
 import getJigyo from '@salesforce/apex/Juj_JigyoOboTourokuController.getJigyo';
 import getJujisha from '@salesforce/apex/Juj_JigyoOboTourokuController.getJujisha';
-import loadApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.loadApplication';
-import checkJigyo from '@salesforce/apex/Juj_JigyoOboTourokuController.checkJigyo';
-import saveApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.saveApplication';
-import deleteApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.deleteApplication';
-import deleteAllApplications from '@salesforce/apex/Juj_JigyoOboTourokuController.deleteAllApplications';
-import checkDeleteAll from '@salesforce/apex/Juj_JigyoOboTourokuController.checkDeleteAll';
+import apexLoadApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.loadApplication';
+import apexCheckJigyo from '@salesforce/apex/Juj_JigyoOboTourokuController.checkJigyo';
+import apexSaveApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.saveApplication';
+import apexDeleteApplication from '@salesforce/apex/Juj_JigyoOboTourokuController.deleteApplication';
+import apexDeleteAllApplications from '@salesforce/apex/Juj_JigyoOboTourokuController.deleteAllApplications';
+import apexCheckDeleteAll from '@salesforce/apex/Juj_JigyoOboTourokuController.checkDeleteAll';
+
+// ========== 多重押下防止（Apex 実行中のスピナー管理。実装ガイド 案2：各画面に内包する） ==========
+// Apex の実行中は画面全体をスピナーで覆い、クリック等の操作を受け付けない
+let pendingApexCount = 0;
+const pendingApexListeners = new Set();
+
+function notifyApexPendingChanged() {
+    const isRunning = pendingApexCount > 0;
+    pendingApexListeners.forEach((listener) => listener(isRunning));
+}
+
+function subscribeApexPending(listener) {
+    pendingApexListeners.add(listener);
+    listener(pendingApexCount > 0);
+    return () => pendingApexListeners.delete(listener);
+}
+
+// 処理（Promise）が終わるまでスピナーを表示する
+function trackApexPending(promise) {
+    pendingApexCount++;
+    if (pendingApexCount === 1) {
+        notifyApexPendingChanged();
+    }
+    return Promise.resolve(promise).finally(() => {
+        pendingApexCount--;
+        if (pendingApexCount === 0) {
+            notifyApexPendingChanged();
+        }
+    });
+}
+
+// Apex メソッドをスピナー表示付きの関数にする（@wire のメソッドは対象外）
+function withApexSpinner(apexMethod) {
+    return (...args) => {
+        let promise;
+        try {
+            promise = apexMethod(...args);
+        } catch (error) {
+            promise = Promise.reject(error);
+        }
+        return trackApexPending(promise);
+    };
+}
+
+// ※ getJigyo・getJujisha はフォーカスアウトで呼び出すため、ラップしない。フォーカスアウトでスピナーを表示すると、
+//   入力後に直接ボタンを押下したとき、押下の途中でボタンが覆われてクリックが無効になる。
+//   ボタンの処理では、フォーカスアウトの処理の完了を待つ間（waitForInputs）からスピナーを表示する
+const loadApplication = withApexSpinner(apexLoadApplication);
+const checkJigyo = withApexSpinner(apexCheckJigyo);
+const saveApplication = withApexSpinner(apexSaveApplication);
+const deleteApplication = withApexSpinner(apexDeleteApplication);
+const deleteAllApplications = withApexSpinner(apexDeleteAllApplications);
+const checkDeleteAll = withApexSpinner(apexCheckDeleteAll);
 
 // 共通の検索子画面（JUJ110・120・140）の重なり順
 const SUB_SCREEN_LEVEL = 1;
@@ -225,7 +278,8 @@ export default class JujJigyoOboTouroku extends LightningElement {
     isJujishaSearchOpen = false; // JUJ140
     subScreenLevel = SUB_SCREEN_LEVEL;
     isDirty = false; // 未登録の変更有無
-    isLoading = false;
+    isApexRunning = false; // Apex の実行中（スピナーを表示する）
+    unsubscribeApexPending;
     headerMessages = []; // 画面頭部のエラーメッセージ
 
     // 背面の画面のスクロール制御（template では使用しない）
@@ -245,6 +299,9 @@ export default class JujJigyoOboTouroku extends LightningElement {
     // ========== 画面初期化 ==========
     // メニューは画面を切り替えるたびに本コンポーネントを作り直すため、表示のたびに初期化される
     connectedCallback() {
+        this.unsubscribeApexPending = subscribeApexPending((isRunning) => {
+            this.isApexRunning = isRunning;
+        });
         this.initialize(this.recordData);
     }
 
@@ -253,6 +310,10 @@ export default class JujJigyoOboTouroku extends LightningElement {
     }
 
     disconnectedCallback() {
+        if (this.unsubscribeApexPending) {
+            this.unsubscribeApexPending();
+            this.unsubscribeApexPending = undefined;
+        }
         if (this.isPageScrollLocked) {
             this.setPageOverflow(this.pageOverflow || '');
         }
@@ -295,7 +356,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
                 jujiBasyoNo: toText(recordData.jujiBashoNo),
                 jisiNendo: toText(recordData.jisshiNendo)
             };
-            await this.loadJigyo();
+            await trackApexPending(this.loadJigyo());
             // 事業の取得後に再初期化し、スキルの初期値（対象税目＝3）を設定する
             this.resetApplicationForm();
         }
@@ -344,7 +405,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
             jujiBasyoNo: toText(rec.bashoNo),
             jisiNendo: toText(rec.nendo)
         };
-        this.onJigyoKeyChanged();
+        trackApexPending(this.onJigyoKeyChanged());
     }
 
     handleJigyoSearchClose() {
@@ -372,7 +433,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
         this.isBasyoSearchOpen = false;
         const rec = event.detail.selectedRecord;
         this.jigyoKey = { ...this.jigyoKey, jujiBasyoNo: toText(rec.bashoNo) };
-        this.onJigyoKeyChanged();
+        trackApexPending(this.onJigyoKeyChanged());
     }
 
     handleBasyoSearchClose() {
@@ -393,7 +454,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     async waitForInputs() {
         while (this.pendingInputs.size > 0) {
             // eslint-disable-next-line no-await-in-loop
-            await Promise.allSettled([...this.pendingInputs]);
+            await trackApexPending(Promise.allSettled([...this.pendingInputs]));
         }
     }
 
@@ -489,7 +550,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
         this.isJujishaSearchOpen = false;
         const rec = event.detail.selectedRecord;
         this.jujishaNo = toText(rec.startNo); // 登録番号があれば登録番号、なければ相談員番号
-        this.onJujishaNoChanged();
+        trackApexPending(this.onJujishaNoChanged());
     }
 
     handleJujishaSearchClose() {
@@ -579,7 +640,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
             // 従事事業メニューから遷移した場合は、選択された応募の従事事業キーに切り替える
             if (this.fromScreen === FROM_MENU) {
                 this.jigyoKey = { ...res.jigyoKey };
-                await this.loadJigyo();
+                await trackApexPending(this.loadJigyo());
             }
             // 選択された応募を変更モードで表示する
             this.jujishaNo = res.jujishaNo;
@@ -703,7 +764,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
         if (!(await this.confirmDialog(MSG.CONFIRM_SAVE, TITLE.SAVE))) {
             return;
         }
-        this.isLoading = true;
         try {
             // Apex の内部クラスを引数にできないため、JSON 文字列で渡す
             const result = await saveApplication({
@@ -724,8 +784,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
             this.showSuccess(MSG.SAVED);
         } catch (error) {
             this.showError(error);
-        } finally {
-            this.isLoading = false;
         }
     }
 
@@ -740,7 +798,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
         if (!(await this.confirmDialog(MSG.CONFIRM_DELETE, TITLE.DELETE))) {
             return;
         }
-        this.isLoading = true;
         try {
             await deleteApplication({ ...this.jigyoKey, jujishaNo: this.jujishaNo, systemModstamp: this.systemModstamp });
             this.resetJujishaAndApplication();
@@ -748,8 +805,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
             this.showSuccess(MSG.DELETED);
         } catch (error) {
             this.showError(error);
-        } finally {
-            this.isLoading = false;
         }
     }
 
@@ -757,7 +812,7 @@ export default class JujJigyoOboTouroku extends LightningElement {
     // 取得に失敗しても削除は完了しているため、エラーは表示しない（最終受付番号は表示中の値のまま）
     async refreshLastUketukeNo() {
         try {
-            const result = await getJigyo({ ...this.jigyoKey });
+            const result = await trackApexPending(getJigyo({ ...this.jigyoKey }));
             this.lastUketukeNo = result.jigyo ? result.jigyo.lastUketukeNo : null;
         } catch (error) {
             // 何もしない
@@ -773,14 +828,11 @@ export default class JujJigyoOboTouroku extends LightningElement {
             return;
         }
         // 一括割当実行中・割当の有無（サーバ側でチェック。確認ダイアログの前に行い、全削除の処理内でも再チェックする）
-        this.isLoading = true;
         try {
             await checkDeleteAll({ ...this.jigyoKey });
         } catch (error) {
             this.showError(error);
             return;
-        } finally {
-            this.isLoading = false;
         }
         const msg1 =
             `${MSG.CONFIRM_DELETE_ALL_1}\n従事事業名:${this.jigyo.jigyoName}\n支部名:${this.jigyo.shibuName}\n` +
@@ -789,7 +841,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
             !(await this.confirmDialog(MSG.CONFIRM_DELETE_ALL_2, TITLE.DELETE_ALL))) {
             return;
         }
-        this.isLoading = true;
         try {
             // 応募が多い場合、サーバは1回の呼出しで一部（応募単位）を削除し、残りがあれば true を返すため、繰り返し呼び出す
             // （呼出しごとに別のトランザクション。途中でエラーになった場合も、それまでの削除は応募単位で確定する。2026/12/22）
@@ -805,8 +856,6 @@ export default class JujJigyoOboTouroku extends LightningElement {
             this.showError(error);
             // 途中まで削除済みの場合があるため、最終受付番号を取得し直す
             await this.refreshLastUketukeNo();
-        } finally {
-            this.isLoading = false;
         }
     }
 

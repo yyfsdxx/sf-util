@@ -13,9 +13,56 @@ import { getObjectInfos } from 'lightning/uiObjectInfoApi';
 // 汎用マスタの対象年度（取得できない場合は ''）
 import getHanyouMasterTaisyoNendo from '@salesforce/apex/Juj_CommonController.getHanyouMasterTaisyoNendo';
 
-import search from '@salesforce/apex/Juj_OubojouhoukensakuModelController.search';
+import apexSearch from '@salesforce/apex/Juj_OubojouhoukensakuModelController.search';
 import getJigyo from '@salesforce/apex/Juj_OubojouhoukensakuModelController.getJigyo';
 import getName from '@salesforce/apex/Juj_OubojouhoukensakuModelController.getName';
+
+// ========== 多重押下防止（Apex 実行中のスピナー管理。実装ガイド 案2：各画面に内包する） ==========
+// Apex の実行中は画面全体をスピナーで覆い、クリック等の操作を受け付けない
+let pendingApexCount = 0;
+const pendingApexListeners = new Set();
+
+function notifyApexPendingChanged() {
+    const isRunning = pendingApexCount > 0;
+    pendingApexListeners.forEach((listener) => listener(isRunning));
+}
+
+function subscribeApexPending(listener) {
+    pendingApexListeners.add(listener);
+    listener(pendingApexCount > 0);
+    return () => pendingApexListeners.delete(listener);
+}
+
+// 処理（Promise）が終わるまでスピナーを表示する
+function trackApexPending(promise) {
+    pendingApexCount++;
+    if (pendingApexCount === 1) {
+        notifyApexPendingChanged();
+    }
+    return Promise.resolve(promise).finally(() => {
+        pendingApexCount--;
+        if (pendingApexCount === 0) {
+            notifyApexPendingChanged();
+        }
+    });
+}
+
+// Apex メソッドをスピナー表示付きの関数にする（@wire のメソッドは対象外）
+function withApexSpinner(apexMethod) {
+    return (...args) => {
+        let promise;
+        try {
+            promise = apexMethod(...args);
+        } catch (error) {
+            promise = Promise.reject(error);
+        }
+        return trackApexPending(promise);
+    };
+}
+
+// ※ getHanyouMasterTaisyoNendo・getJigyo・getName はラップしない（JUJ080 と同じ。フォーカスアウトで呼び出すため）。
+//   画面ロード・子画面からの戻り・ボタンの処理では、呼出し側で trackApexPending によりスピナーを表示する
+const search = withApexSpinner(apexSearch);
 
 // メッセージ【要確認 QA-20】
 const MSG = {
@@ -153,7 +200,8 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     sortDirection;
 
     headerMessages = []; // 画面頭部のエラーメッセージ
-    isLoading = false;
+    isApexRunning = false; // Apex の実行中（スピナーを表示する）
+    unsubscribeApexPending;
 
     // 共通の検索子画面
     subScreenId = null; // 表示中の子画面（null＝非表示）
@@ -175,11 +223,18 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
 
     // ========== 画面初期化 ==========
     connectedCallback() {
+        this.unsubscribeApexPending = subscribeApexPending((isRunning) => {
+            this.isApexRunning = isRunning;
+        });
         this.lockPageScroll();
         this.initKey();
     }
 
     disconnectedCallback() {
+        if (this.unsubscribeApexPending) {
+            this.unsubscribeApexPending();
+            this.unsubscribeApexPending = undefined;
+        }
         this.unlockPageScroll();
     }
 
@@ -213,7 +268,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         // 従事事業メニューから遷移し、実施年度が空白の場合は汎用マスタの対象年度を設定して事業を取得する
         if (!this.keyReadonly && !this.key.jisiNendo) {
             // 検索・クリア等のボタンの処理で完了を待てるよう、処理中の Promise を保持する
-            this.trackInput(this.setDefaultNendo());
+            this.trackInput(trackApexPending(this.setDefaultNendo()));
         }
     }
 
@@ -256,7 +311,7 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
     async waitForInputs() {
         while (this.pendingInputs.size > 0) {
             // eslint-disable-next-line no-await-in-loop
-            await Promise.allSettled([...this.pendingInputs]);
+            await trackApexPending(Promise.allSettled([...this.pendingInputs]));
         }
     }
 
@@ -360,7 +415,6 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         if (!isNumberValid || !isRangeValid || !isNendoValid) {
             return;
         }
-        this.isLoading = true;
         try {
             // 従事事業キーが未入力、または従事事業が存在しない場合は 0件
             const result = await search({ conditionJson: JSON.stringify(this.buildCondition()) });
@@ -379,8 +433,6 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
             // 最大表示件数超過等のエラーは、前回の検索結果をクリアする
             this.searchData = [];
             this.showError(error);
-        } finally {
-            this.isLoading = false;
         }
     }
 
@@ -508,10 +560,10 @@ export default class JujOubojouhoukensakuModel extends LightningElement {
         this.closeSubScreen();
         if (screenId === SUB_JIGYO) {
             this.key = { jujiJigyoNo: toText(rec.jigyoNo), jujiBasyoNo: toText(rec.bashoNo), jisiNendo: toText(rec.nendo) };
-            this.onKeyChanged();
+            trackApexPending(this.onKeyChanged());
         } else if (screenId === SUB_BASYO) {
             this.key = { ...this.key, jujiBasyoNo: toText(rec.bashoNo) };
-            this.onKeyChanged();
+            trackApexPending(this.onKeyChanged());
         } else if (screenId === SUB_SHIBU) {
             this.setConditionNo(field, rec.shibuCode, rec.shibuName);
         } else if (screenId === SUB_JUJISHA) {

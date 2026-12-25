@@ -1,6 +1,13 @@
 <template>
     <!-- モーダル -->
     <section role="dialog" tabindex="-1" class="slds-modal slds-fade-in-open slds-modal_medium">
+        <!-- Apex の実行中：画面全体にスピナーを表示し、多重押下を防止する（モーダルより手前に表示するため、モーダルの中に置く） -->
+        <template lwc:if={isApexRunning}>
+            <div class="uket-apex-spinner" style="position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9000">
+                <lightning-spinner alternative-text="処理中" size="medium"></lightning-spinner>
+            </div>
+        </template>
+
         <div class="slds-modal__container">
             <!-- モーダルヘッダー -->
             <header class="slds-modal__header" style="background-color: #f3f3f3">
@@ -17,10 +24,6 @@
 
             <!-- モーダルボディ -->
             <div class="slds-modal__content slds-p-around_medium" style="overscroll-behavior: contain">
-                <template if:true={isLoading}>
-                    <lightning-spinner alternative-text="Loading" size="medium"></lightning-spinner>
-                </template>
-
                 <!-- エラーメッセージ -->
                 <template if:true={hasHeaderMessages}>
                     <div class="slds-text-color_error slds-m-bottom_medium slds-p-left_medium">
